@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070b14">
+  <meta name="description" content="Zichen Zhou builds interactive spatial products, from a shipped EV siting sandbox to a three-world WebGL room.">
+  <title>Zichen Zhou | AI 3D &amp; Spatial Product Builder</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --base: #070b14;
+      --surface: #101a29;
+      --line: #26384a;
+      --text: #eff7fb;
+      --muted: #a5b7c8;
+      --cyan: #78e9f6;
+      --mint: #91efc8;
+      --sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--base); color: var(--text); font: 1rem/1.6 var(--sans); }
+    body:has(dialog[open]) { overflow: hidden; }
+    h1, h2, h3, p, figure { margin: 0; }
+    h1, h2, h3 { line-height: 1.08; }
+    a { color: inherit; }
+    img { display: block; width: 100%; height: auto; }
+    :focus-visible { outline: 2px solid var(--cyan); outline-offset: 5px; }
+    .wrap { width: min(100% - 3rem, 75rem); margin-inline: auto; }
+    .mono, .eyebrow { font-family: var(--mono); }
+    .eyebrow { color: var(--cyan); font-size: .75rem; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; }
+    .skip { position: absolute; top: .75rem; left: 1rem; z-index: 5; padding: .6rem 1rem; background: var(--base); transform: translateY(-180%); }
+    .skip:focus-visible { transform: none; }
+    .top { position: sticky; top: 0; z-index: 3; background: rgb(7 11 20 / .94); border-bottom: 1px solid var(--line); backdrop-filter: blur(14px); }
+    .top-inner { min-height: 4.3rem; display: flex; align-items: center; justify-content: space-between; gap: 1.15rem; padding-block: .55rem; }
+    .brand { display: inline-flex; gap: .62rem; align-items: center; flex-shrink: 0; color: var(--cyan); text-decoration: none; font-size: .67rem; line-height: 1.35; letter-spacing: .05em; }
+    .brand strong { color: var(--text); display: block; font-size: .77rem; }
+    .brand-mark { width: 1.05rem; aspect-ratio: 1; border: 1px solid var(--cyan); transform: rotate(30deg) skewY(-12deg); box-shadow: inset 0 0 0 .2rem var(--base), inset 0 0 0 .25rem var(--cyan); }
+    .nav-links { display: flex; gap: clamp(.75rem, 2vw, 1.5rem); align-items: center; }
+    .nav-links a { color: var(--muted); text-decoration: none; white-space: nowrap; font-size: .84rem; }
+    .nav-links a:hover, .text-link:hover { color: var(--cyan); }
+    .button { display: inline-flex; min-height: 2.8rem; padding: .62rem .94rem; gap: .48rem; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: .38rem; background: #111b29; color: var(--text); font-size: .875rem; font-weight: 660; line-height: 1.25; text-decoration: none; transition: background .18s ease, border-color .18s ease; }
+    .button:hover { border-color: var(--cyan); background: #182c3c; }
+    .button.primary { border-color: var(--cyan); background: var(--cyan); color: #07212c; box-shadow: 0 0 1.25rem rgb(95 227 244 / .16); }
+    .button.primary:hover { background: #b3f6ff; }
+    .top .button { min-height: 2.4rem; font-size: .79rem; white-space: nowrap; }
+    .actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+    .hero { position: relative; overflow: hidden; background: radial-gradient(ellipse at 80% 26%, #0e3338 0, transparent 54%), radial-gradient(ellipse at 10% 0, #10253b 0, transparent 51%); }
+    .hero-inner { position: relative; display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(15rem, 1fr); align-items: center; gap: clamp(2rem, 6vw, 5.5rem); padding-block: clamp(3.4rem, 8vw, 7rem) clamp(3rem, 6vw, 5.5rem); }
+    h1 { margin-top: .8rem; font-size: clamp(2.65rem, 6.2vw, 5.7rem); letter-spacing: -.075em; font-weight: 720; line-height: .98; }
+    h1 span { display: block; color: var(--cyan); }
+    .lead { margin-top: 1.2rem; max-width: 43rem; color: #bccbd8; font-size: clamp(1rem, 1.65vw, 1.2rem); }
+    .badges { display: flex; flex-wrap: wrap; gap: .46rem; margin: 1.3rem 0 1.45rem; padding: 0; list-style: none; }
+    .badges li { border: 1px solid #30505e; border-radius: .24rem; color: #c1dae3; background: rgb(7 11 20 / .47); padding: .23rem .46rem; font: .7rem/1.5 var(--mono); }
+    .hero-plan { isolation: isolate; display: grid; align-content: end; min-height: 22rem; position: relative; padding: 1.35rem; text-decoration: none; background: linear-gradient(160deg, #132840, #0d191f 69%); border: 1px solid #355562; border-radius: .5rem; overflow: hidden; }
+    .hero-plan:hover { border-color: var(--cyan); }
+    .plan-grid { position: absolute; z-index: -1; inset: 0 0 24%; background: linear-gradient(to top, #0d191f, transparent 60%), repeating-linear-gradient(90deg, transparent 0 22px, #446c7d35 22px 23px), repeating-linear-gradient(0deg, transparent 0 22px, #446c7d35 22px 23px); }
+    .plan-outline { position: absolute; z-index: -1; inset: 16% 19% 37%; border: 1px solid #78e9f698; transform: skewY(-10deg) rotate(-6deg); background: linear-gradient(120deg, #78e9f614, transparent); box-shadow: 1rem .9rem 0 -.12rem #0b1c25, 1rem .9rem 0 -.05rem #4fa2ab95, 2rem 1.8rem 0 -.12rem #0b1c25, 2rem 1.8rem 0 -.06rem #73c8ac85; }
+    .plan-outline::before { content: ""; position: absolute; inset: 15% 47% 48% 14%; border: 1px solid #78e9f698; background: #78e9f62b; }
+    .plan-outline::after { content: ""; position: absolute; width: .52rem; height: .52rem; top: 36%; left: 32%; border-radius: 50%; background: var(--cyan); box-shadow: .8rem 0 var(--cyan), 1.6rem 0 var(--cyan), 0 0 1rem var(--cyan); }
+    .hero-plan strong { display: block; margin-top: .32rem; font-size: clamp(1.4rem, 2.45vw, 2.2rem); line-height: 1.05; letter-spacing: -.05em; }
+    .hero-plan small { display: block; margin-top: .48rem; color: #b5ccd5; }
+    .section { padding-block: clamp(2.7rem, 6vw, 5rem); border-top: 1px solid var(--line); scroll-margin-top: 6rem; }
+    .section-head { display: grid; gap: .75rem; max-width: 57rem; margin-bottom: 1.7rem; }
+    .section-head h2 { font-size: clamp(2.1rem, 5.4vw, 4.6rem); letter-spacing: -.068em; font-weight: 690; }
+    .section-head h2 small { display: block; margin-top: .35rem; font-size: clamp(1.15rem, 2.55vw, 2rem); line-height: 1.18; letter-spacing: -.035em; color: #c0d4e5; }
+    .section-head > p:not(.eyebrow) { color: var(--muted); max-width: 47rem; }
+    .world-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; }
+    .world { --world: #92d4db; --field: #152e3f; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); }
+    .world.study { --world: #f4d6a1; --field: #443424; }
+    .world.cyber { --world: #89eaf4; --field: #102e48; }
+    .world.astral { --world: #c3b5ff; --field: #2e294b; }
+    .world-media { overflow: hidden; position: relative; display: grid; place-items: end start; aspect-ratio: 16 / 10; padding: .8rem; background: radial-gradient(ellipse at 75% 16%, var(--field), transparent 80%), #0c1521; }
+    .world-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0c1521; visibility: hidden; }
+    .world-media.has-render img { visibility: visible; }
+    .world-media.has-render .asset-note { visibility: hidden; }
+    .asset-note { color: var(--world); font: .72rem/1.25 var(--mono); }
+    .world figcaption { display: grid; gap: .25rem; padding: .85rem .95rem 1rem; }
+    .world figcaption strong { font-size: .99rem; line-height: 1.2; }
+    .world figcaption span { color: var(--muted); font-size: .83rem; }
+    .interaction { display: grid; grid-template-columns: minmax(11rem,.8fr) minmax(0,1.6fr); gap: 1rem 2rem; margin: 1.25rem 0 2.4rem; padding: 1.1rem 1.25rem; background: #0d1624; border: 1px solid var(--line); border-radius: .5rem; }
+    .interaction h3, .subhead { font-size: 1.3rem; letter-spacing: -.026em; }
+    .interaction .button { margin-top: .82rem; }
+    .interaction ul { margin: 0; padding-left: 1.1rem; font-size: .93rem; color: var(--muted); }
+    .interaction li + li { margin-top: .3rem; }
+    .interaction li::marker { color: var(--mint); }
+    #pipeline { scroll-margin-top: 7rem; }
+    .pipeline-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .85rem; }
+    .pipeline-head p { color: var(--mint); }
+    .pipeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.35rem; margin: 0; padding: 0; list-style: none; counter-reset: stage; }
+    .pipeline > li { position: relative; min-width: 0; border: 1px solid var(--line); border-top-color: #518888; border-radius: .45rem; background: linear-gradient(155deg, #132735, #101927 80%); padding: .85rem; }
+    .pipeline > li:not(:last-child)::after { content: "→"; position: absolute; right: -1.18rem; top: 44%; color: var(--cyan); font-family: var(--mono); line-height: 1; }
+    .pipeline .stage { color: var(--mint); font: .67rem/1.2 var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+    .pipeline h4 { margin: .45rem 0 .32rem; color: var(--text); font-size: .98rem; line-height: 1.35; }
+    .pipeline p { color: var(--muted); font-size: .84rem; line-height: 1.47; }
+    .shipped { background: radial-gradient(ellipse at 5% 60%, #112232 0, transparent 65%); }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; margin: 0 0 1.4rem; }
+    .stats > div { display: grid; gap: .32rem; padding: 1rem; border: 1px solid var(--line); border-radius: .44rem; background: #111e2c; }
+    .stats dd { grid-row: 1; margin: 0; color: var(--mint); font: 690 clamp(1.28rem, 2.8vw, 2.1rem)/1 var(--mono); letter-spacing: -.055em; }
+    .stats dt { color: #c4d3df; font-size: .82rem; }
+    .shipped .actions { margin-bottom: 1.45rem; }
+    .reviewer { color: var(--muted); font-size: .83rem; overflow-wrap: anywhere; }
+    code { color: #c4f4f3; font-family: var(--mono); }
+    .evidence { display: grid; grid-template-columns: minmax(0,1.45fr) minmax(15rem,1fr); gap: clamp(1rem, 2.5vw, 1.9rem); align-items: start; }
+    .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+    .shot { position: relative; overflow: hidden; display: block; border: 1px solid var(--line); background: #0b1726; border-radius: .45rem; text-decoration: none; }
+    .shot:hover { border-color: var(--cyan); }
+    .shot img { aspect-ratio: 8 / 5; object-fit: contain; }
+    .shot span { display: flex; align-items: center; justify-content: space-between; gap: .35rem; padding: .57rem .7rem; border-top: 1px solid var(--line); color: #d5e5ee; font-size: .79rem; line-height: 1.3; }
+    .shot b { font-weight: 500; color: var(--cyan); }
+    .findings { display: grid; gap: .8rem; }
+    .finding { padding-bottom: .8rem; border-bottom: 1px solid var(--line); }
+    .finding:last-child { padding-bottom: 0; border: 0; }
+    .finding h3 { font-size: 1rem; margin-bottom: .28rem; }
+    .finding p { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+    .finding strong { color: var(--text); }
+    .capabilities { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+    .capabilities article { padding: 1rem; border-left: 2px solid #438d92; border-radius: 0 .42rem .42rem 0; background: var(--surface); }
+    .capabilities h3 { font-size: 1rem; line-height: 1.3; margin-bottom: .36rem; }
+    .capabilities p { color: var(--muted); font-size: .86rem; }
+    .footer { border-top: 1px solid var(--line); background: #0b1320; }
+    .footer .wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .7rem 1.5rem; padding-block: 1.4rem; }
+    .footer p { color: var(--muted); font-size: .9rem; }
+    .text-link { text-underline-offset: .22em; }
+    dialog { max-height: 94vh; width: min(72rem, calc(100% - 1.5rem)); max-width: none; padding: 0; color: var(--text); background: #0e1826; border: 1px solid #4d677a; border-radius: .65rem; }
+    dialog::backdrop { background: rgb(2 7 14 / .9); }
+    .dialog-inner { padding: .85rem; }
+    .dialog-bar { display: flex; align-items: center; justify-content: space-between; gap: .55rem; margin-bottom: .65rem; }
+    .dialog-bar h2 { font-size: 1.04rem; line-height: 1.2; }
+    .dialog-tools { display: flex; gap: .3rem; }
+    .dialog-tools button { cursor: pointer; min-width: 2.5rem; padding-inline: .45rem; font: 1.07rem/1 var(--mono); }
+    #zoom-image { object-fit: contain; background: var(--base); max-height: calc(94vh - 5rem); }
+    @media (max-width: 940px) {
+      .top-inner { display: grid; grid-template-columns: 1fr auto; gap: .38rem 1rem; }
+      .nav-links { grid-column: 1 / -1; grid-row: 2; }
+      .hero-inner { gap: 1.75rem; }
+      .hero-plan { min-height: 19rem; }
+    }
+    @media (max-width: 700px) {
+      .wrap { width: calc(100% - 2rem); }
+      .hero-inner, .evidence, .interaction { grid-template-columns: 1fr; }
+      .hero-plan { width: min(100%, 28rem); min-height: 15rem; }
+      .hero-inner { padding-top: 2.6rem; }
+      .stats, .capabilities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pipeline { grid-template-columns: 1fr; gap: 1rem; }
+      .pipeline > li:not(:last-child)::after { content: "↓"; top: auto; bottom: -.98rem; left: 1.15rem; }
+    }
+    @media (max-width: 465px) {
+      .top .button { white-space: normal; text-align: center; }
+      .nav-links { display: grid; grid-template-columns: repeat(2, 1fr); gap: .18rem .75rem; }
+      .nav-links a { font-size: .78rem; }
+      .brand { gap: .45rem; font-size: .58rem; }
+      .brand strong { font-size: .67rem; }
+      .section, #pipeline { scroll-margin-top: 7.6rem; }
+      .world-grid { grid-template-columns: 1fr; }
+      .world-media { aspect-ratio: 16 / 8; }
+      .actions .button { width: 100%; }
+      .shot span { padding: .5rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand mono" href="#top">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span><strong>ZICHEN ZHOU</strong>// AI 3D &amp; SPATIAL BUILDER</span>
+      </a>
+      <nav class="nav-links" aria-label="Portfolio">
+        <a href="#chrono">Chrono-Room 3D</a>
+        <a href="#guangchi">Guangchi SiteLab</a>
+        <a href="#pipeline">V2Fun Pipeline</a>
+        <a href="./Zichen_Zhou_V2Fun_Portfolio.pdf" download>Download PDF</a>
+      </nav>
+      <a class="button primary" href="./chrono-room.html">Launch Live 3D Prototype <span aria-hidden="true">→</span></a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="intro">
+      <div class="wrap hero-inner">
+        <div>
+          <p class="eyebrow">Zichen Zhou · Wuxi, China</p>
+          <h1 id="intro">Bridging Spatial Intelligence <span>&amp; AI-Generated 3D Worlds</span></h1>
+          <p class="lead">I’m an independent AI creator and interactive spatial product builder. I turn raw ideas into browser demos, spatial decision tools, WebGL experiences, and reviewer-ready presentation packages in days.</p>
+          <ul class="badges">
+            <li>Solo AI-Native Builder</li>
+            <li>V2Fun 2026 Global Online Track</li>
+            <li>Shipped Spatial Web Apps</li>
+            <li>Live WebGL Prototype</li>
+          </ul>
+          <div class="actions">
+            <a class="button primary" href="./chrono-room.html">Play Chrono-Room 3D Prototype</a>
+            <a class="button" href="https://lbsai.amap.com/share/chat/s_TRq10On88IFv36vN">Open Guangchi Live Sandbox <span aria-hidden="true">↗</span></a>
+            <a class="button" href="./Zichen_Zhou_V2Fun_Portfolio.pdf" download>Download PDF Portfolio <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <a class="hero-plan" href="#chrono">
+          <span class="plan-grid" aria-hidden="true"></span>
+          <span class="plan-outline" aria-hidden="true"></span>
+          <span class="eyebrow">15 m² · Three Time Relics</span>
+          <strong>One Room,<br>Infinite Worlds</strong>
+          <small>Explore the Chrono-Room concept <span aria-hidden="true">↓</span></small>
+        </a>
+      </div>
+    </section>
+
+    <section class="section" id="chrono" aria-labelledby="chrono-title">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Project 02 / Three.js · WebGL concept prototype</p>
+          <h2 id="chrono-title">Chrono-Room<small>The Memory Alchemist’s Studio</small></h2>
+          <p>What if a single 15 m² study could fold three parallel universes into one space? Select a tabletop Time Relic to transform the same room in real time, keeping its architectural footprint as each world takes over.</p>
+        </div>
+        <div class="world-grid">
+          <figure class="world study">
+            <div class="world-media">
+              <span class="asset-note">Prototype capture unavailable</span>
+              <img src="./assets/chrono_world1_study.png" alt="Chrono-Room prototype render of the 1986 Sunlit Study" data-world-render>
+            </div>
+            <figcaption><strong>1986 Sunlit Study</strong><span>Vintage tube radio</span></figcaption>
+          </figure>
+          <figure class="world cyber">
+            <div class="world-media">
+              <span class="asset-note">Prototype capture unavailable</span>
+              <img src="./assets/chrono_world2_cyber.png" alt="Chrono-Room prototype render of the 2086 Cyber Zero-G Atelier" data-world-render>
+            </div>
+            <figcaption><strong>2086 Cyber Zero-G Atelier</strong><span>Holographic chronometer</span></figcaption>
+          </figure>
+          <figure class="world astral">
+            <div class="world-media">
+              <span class="asset-note">Prototype capture unavailable</span>
+              <img src="./assets/chrono_world3_astral.png" alt="Chrono-Room prototype render of the Astral Observatory" data-world-render>
+            </div>
+            <figcaption><strong>Astral Observatory</strong><span>Celestial astrolabe</span></figcaption>
+          </figure>
+        </div>
+        <div class="interaction">
+          <div>
+            <h3>Explore the browser prototype</h3>
+            <a class="button" href="./chrono-room.html">Launch Live 3D Prototype <span aria-hidden="true">→</span></a>
+          </div>
+          <ul>
+            <li>Click any of the three Time Relics to switch worlds.</li>
+            <li>Compare three environments within the same study room.</li>
+            <li>Play directly in a WebGL-capable browser.</li>
+          </ul>
+        </div>
+        <div id="pipeline" aria-labelledby="pipeline-title">
+          <div class="pipeline-head">
+            <h3 class="subhead" id="pipeline-title">V2Fun integration pipeline</h3>
+            <p class="eyebrow">Planned upon approval</p>
+          </div>
+          <ol class="pipeline">
+            <li>
+              <span class="stage">01 / Model</span>
+              <h4>Text-to-3D &amp; Multi-View</h4>
+              <p>Use text or image prompts and multi-view generation to replace procedural furniture, relics, books, and props with PBR-textured assets.</p>
+            </li>
+            <li>
+              <span class="stage">02 / Animate</span>
+              <h4>Auto-Rigging → AI Mocap</h4>
+              <p>Rig the Room Guardian and give it three motion states: studying and inspecting, zero-gravity floating, and celestial conducting.</p>
+            </li>
+            <li>
+              <span class="stage">03 / Generate live</span>
+              <h4>V2Fun API</h4>
+              <p>Turn a visitor’s “What If” prompt into a new GLB prop that spawns inside the room.</p>
+            </li>
+            <li>
+              <span class="stage">04 / Deliver</span>
+              <h4>WebGL Room</h4>
+              <p>Publish a zero-install browser experience, a 1080p narrative walkthrough, and an exportable GLB showcase.</p>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="section shipped" id="guangchi" aria-labelledby="guangchi-title">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Project 01 / Shipped · December 2026</p>
+          <h2 id="guangchi-title">Guangchi SiteLab<small>AI-Powered EV Supercharging &amp; Light-Retail Decision Sandbox</small></h2>
+          <p>Official shipped entry for the 2026 Amap Spatial Intelligence Developer Competition (ExploreMap V2). Built for operators facing charging-fee price wars and the single-peak utilization trap, where stations run busy in one time window and sit idle in another.</p>
+        </div>
+        <dl class="stats">
+          <div><dt>Urban zones in Wuxi</dt><dd>4</dd></div>
+          <div><dt>Shorter modeled payback</dt><dd>55%</dd></div>
+          <div><dt>Zero-dependency sandbox</dt><dd>62.1 KB</dd></div>
+          <div><dt>Single-peak trap guard</dt><dd>B &lt; 30</dd></div>
+        </dl>
+        <div class="actions">
+          <a class="button primary" href="https://lbsai.amap.com/share/chat/s_TRq10On88IFv36vN">Open Guangchi Live Sandbox <span aria-hidden="true">↗</span></a>
+          <p class="reviewer">Scroll to the end of Turn 4, then click <code>guangchi-wuxi-sandbox.html</code>.</p>
+        </div>
+        <div class="evidence">
+          <div class="gallery" aria-label="Guangchi SiteLab screenshots">
+            <a class="shot" href="./assets/guangchi_s1_home.png" data-title="KPI dashboard and strategy presets">
+              <img src="./assets/guangchi_s1_home.png" width="1024" height="640" loading="lazy" alt="">
+              <span>Dashboard &amp; strategy presets <b aria-hidden="true">↗</b></span>
+            </a>
+            <a class="shot" href="./assets/guangchi_s2_charts.png" data-title="Weight sliders and SVG radar and bar charts">
+              <img src="./assets/guangchi_s2_charts.png" width="1024" height="640" loading="lazy" alt="">
+              <span>Weights, radar &amp; bar charts <b aria-hidden="true">↗</b></span>
+            </a>
+            <a class="shot" href="./assets/guangchi_s4_roi.png" data-title="Site leaderboard and ROI simulator">
+              <img src="./assets/guangchi_s4_roi.png" width="1024" height="640" loading="lazy" alt="">
+              <span>Leaderboard &amp; ROI simulator <b aria-hidden="true">↗</b></span>
+            </a>
+            <a class="shot" href="./assets/guangchi_s5_micro.png" data-title="Micro-location and single- versus dual-peak payback comparison">
+              <img src="./assets/guangchi_s5_micro.png" width="1024" height="640" loading="lazy" alt="">
+              <span>Micro-location &amp; payback <b aria-hidden="true">↗</b></span>
+            </a>
+          </div>
+          <div class="findings">
+            <article class="finding">
+              <h3>Real spatial data and a hard guardrail</h3>
+              <p>Across four Wuxi zones, the model uses 1.5 km geofences, 5/10-minute driving isochrones, real POI structure, 100 m temporal footfall grids, and road traffic. Its D-N-C model scores daytime demand (D), nighttime demand (N), blue-ocean competition (C), road accessibility (A), and light-retail uplift (M). The guardrail flags <code>B &lt; 30</code>, where <code>B = min(D,N)/max(D,N) × √(D×N)</code>.</p>
+            </article>
+            <article class="finding">
+              <h3>The highest competition score hid a trap</h3>
+              <p><strong>Xinwu Wangzhuang</strong> scored 100.0 for blue-ocean competition yet fell to <strong>B = 15.9</strong> with a <strong>−32%</strong> weekend traffic drop. <strong>Xishan East Station</strong> ranked #1 at <strong>61.5 points</strong>, with <strong>B = 30.1</strong>, a <strong>36.2%</strong> night and late-night traffic share, and <strong>2.28 km²</strong> of five-minute driving reach.</p>
+            </article>
+            <article class="finding">
+              <h3>Dual-peak demand changed the payback</h3>
+              <p>A self-service car wash and driver hot-meal kiosk paired with dual-peak siting shortened modeled 12-charger payback from <strong>98.0 to 44.3 months</strong>, a <strong>55%</strong> reduction.</p>
+            </article>
+            <article class="finding">
+              <h3>Built for live sensitivity analysis</h3>
+              <p>Four structured agentic iterations produced a single HTML file with three strategy presets, largest-remainder slider normalization at 0.1% precision, interactive SVG charts, and a live ROI calculator.</p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="workflow" aria-labelledby="workflow-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="workflow-title">How I build</h2>
+        </div>
+        <div class="capabilities">
+          <article><h3>AI-Native Rapid Prototyping</h3><p>Use vibe coding and agentic iterations to turn a raw brief into testable interactions in days.</p></article>
+          <article><h3>Interactive Web &amp; WebGL Delivery</h3><p>Build zero-install browser demos with direct controls, visual feedback, and shareable entry points.</p></article>
+          <article><h3>Spatial &amp; Data Modeling</h3><p>Translate catchments, demand patterns, and ROI assumptions into decision tools people can tune.</p></article>
+          <article><h3>End-to-End Hackathon Execution</h3><p>Package the live demo, 1080p walkthrough, and reviewer documentation around one reproducible flow.</p></article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <p>Zichen Zhou · Wuxi, China · <a class="text-link" href="mailto:2674766937@qq.com">2674766937@qq.com</a></p>
+      <span class="eyebrow">V2Fun 2026 AI 3D Hackathon · Applicant</span>
+    </div>
+  </footer>
+
+  <dialog id="lightbox" aria-labelledby="zoom-title">
+    <div class="dialog-inner">
+      <div class="dialog-bar">
+        <h2 id="zoom-title">Guangchi SiteLab screenshot</h2>
+        <div class="dialog-tools">
+          <button type="button" class="button" id="zoom-prev" aria-label="Previous screenshot">←</button>
+          <button type="button" class="button" id="zoom-next" aria-label="Next screenshot">→</button>
+          <button type="button" class="button" id="zoom-close" aria-label="Close screenshot" autofocus>×</button>
+        </div>
+      </div>
+      <img id="zoom-image" width="1024" height="640" alt="">
+    </div>
+  </dialog>
+
+  <script>
+    for (const image of document.querySelectorAll('[data-world-render]')) {
+      const reveal = () => image.parentElement.classList.add('has-render');
+      if (image.complete && image.naturalWidth) reveal();
+      else image.addEventListener('load', reveal, { once: true });
+    }
+
+    const shots = Array.from(document.querySelectorAll('.shot'));
+    const lightbox = document.querySelector('#lightbox');
+    const zoomTitle = document.querySelector('#zoom-title');
+    const zoomImage = document.querySelector('#zoom-image');
+    const closeButton = document.querySelector('#zoom-close');
+    let current = 0;
+    let opener = null;
+
+    function showShot(index) {
+      current = (index + shots.length) % shots.length;
+      const shot = shots[current];
+      zoomTitle.textContent = shot.dataset.title;
+      zoomImage.alt = shot.dataset.title;
+      zoomImage.src = shot.href;
+    }
+
+    shots.forEach((shot, index) => {
+      shot.addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || typeof lightbox.showModal !== 'function') return;
+        event.preventDefault();
+        opener = shot;
+        showShot(index);
+        lightbox.showModal();
+        closeButton.focus();
+      });
+    });
+
+    document.querySelector('#zoom-prev').addEventListener('click', () => showShot(current - 1));
+    document.querySelector('#zoom-next').addEventListener('click', () => showShot(current + 1));
+    closeButton.addEventListener('click', () => lightbox.close());
+    lightbox.addEventListener('click', event => {
+      if (event.target === lightbox) lightbox.close();
+    });
+    lightbox.addEventListener('keydown', event => {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        showShot(current + (event.key === 'ArrowLeft' ? -1 : 1));
+      }
+    });
+    lightbox.addEventListener('close', () => opener?.focus());
+  </script>
+</body>
+</html>

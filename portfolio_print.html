@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Zichen Zhou’s three-page A4 portfolio for the V2Fun 2026 AI 3D Hackathon.">
+  <title>Zichen Zhou | V2Fun 2026 Portfolio</title>
+  <style>
+    @page { size: A4; margin: 12mm 13mm; }
+    :root {
+      color-scheme: light;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      --ink: #122537;
+      --slate: #0d2537;
+      --copy: #354d60;
+      --quiet: #4d6576;
+      --cyan: #007683;
+      --light-cyan: #91eef3;
+      --rule: #c9dce3;
+      --wash: #edf6f8;
+      --sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: #e5edef; font: 10pt/1.4 var(--sans); }
+    h1, h2, h3, p, figure, dl { margin: 0; }
+    h1, h2, h3 { line-height: 1.09; }
+    a { color: var(--cyan); font-weight: 675; text-underline-offset: .18em; }
+    img { display: block; width: 100%; }
+    strong { font-weight: 700; }
+    code, .folio, .eyebrow { font-family: var(--mono); }
+    code { color: #1a5260; font-size: .95em; }
+    .sheet { display: flex; flex-direction: column; gap: 4mm; width: 210mm; min-height: 297mm; margin: 8mm auto; padding: 12mm 13mm; background: white; }
+    .masthead, .headline { border-bottom: .28mm solid var(--rule); padding-bottom: 2.7mm; }
+    .masthead { display: flex; justify-content: space-between; gap: 3mm; align-items: baseline; }
+    .eyebrow { color: var(--cyan); font-size: 7.7pt; line-height: 1.2; font-weight: 700; letter-spacing: .055em; text-transform: uppercase; }
+    .folio { color: var(--quiet); font-size: 7.4pt; line-height: 1.25; }
+    .hero { display: grid; grid-template-columns: 1.72fr 1fr; gap: 5mm; align-items: stretch; padding: 5.5mm; border-left: 1.4mm solid #35c2cc; background: linear-gradient(120deg, #11283b 25%, #174455); color: white; }
+    .hero .eyebrow { color: var(--light-cyan); }
+    .hero h1 { margin: 1.5mm 0 1.2mm; font-size: 32pt; letter-spacing: -.055em; }
+    .hero .role { font-size: 11.2pt; line-height: 1.23; font-weight: 675; }
+    .hero .location { margin-top: 1.9mm; color: #c6dfe8; font-size: 8.4pt; }
+    .live { display: grid; align-content: center; gap: 1.4mm; padding: 3mm; background: #102d40; border: .25mm solid #518796; }
+    .live a { color: #d4f9ff; font-size: 8.4pt; line-height: 1.25; }
+    .live p:last-child { color: #c6dfe8; font-size: 7.4pt; }
+    .headline h2 { margin-top: 1.6mm; font-size: 28pt; letter-spacing: -.056em; }
+    .headline .subtitle { margin-top: 1.3mm; font-size: 12pt; line-height: 1.2; font-weight: 650; color: #28586b; }
+    .lede { color: var(--copy); font-size: 9.8pt; }
+    .worlds, .shots, .stats, .insights, .resources, .skills { display: grid; gap: 3mm; }
+    .worlds, .resources { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .shots, .insights, .skills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    figure { overflow: hidden; border: .23mm solid var(--rule); break-inside: avoid; }
+    .render, .capture { display: grid; place-items: center; position: relative; }
+    .render { height: 35mm; padding: 2.3mm; background: #edf5f8; color: var(--quiet); font: 7.4pt/1.2 var(--mono); text-align: center; }
+    .worlds figure:first-child .render { background: #f4efe6; color: #6b5639; }
+    .worlds figure:last-child .render { background: #f0eef9; color: #5e547b; }
+    .render img, .capture img { width: 100%; height: 100%; object-fit: contain; }
+    .render img { visibility: hidden; position: absolute; inset: 0; }
+    .render.has-render img { visibility: visible; }
+    .render.has-render span { visibility: hidden; }
+    figcaption { border-top: .23mm solid var(--rule); background: #f6fafb; padding: 1.5mm 2mm; color: var(--copy); font-size: 7.9pt; line-height: 1.2; }
+    figcaption strong { display: block; color: var(--ink); }
+    .worlds figcaption span { display: block; margin-top: .7mm; }
+    .block-title { margin-bottom: 1.5mm; font-size: 13pt; letter-spacing: -.022em; }
+    .pipeline { width: 100%; border-collapse: collapse; font-size: 8.4pt; line-height: 1.32; }
+    .pipeline thead { color: white; background: var(--slate); }
+    .pipeline th, .pipeline td { border-bottom: .23mm solid var(--rule); padding: 1.75mm 2.35mm; text-align: left; vertical-align: top; }
+    .pipeline th[scope="row"] { width: 48mm; color: #20485a; background: #f5f9fa; }
+    .pipeline tr { break-inside: avoid; }
+    .pipeline td { color: var(--copy); }
+    .award-note { margin-top: 1.65mm; color: var(--quiet); font-size: 8.1pt; }
+    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.5mm; }
+    .stats > div { display: flex; flex-direction: column-reverse; justify-content: end; gap: .8mm; padding: 2.45mm; border-top: .5mm solid #00828d; background: var(--wash); }
+    .stats dd { margin: 0; color: #075d68; font: 700 15pt/1.05 var(--mono); letter-spacing: -.04em; }
+    .stats dt { color: var(--copy); font-size: 7.7pt; line-height: 1.2; }
+    .capture { height: 43mm; background: #edf4f7; }
+    .insights { gap: 2.25mm 3.5mm; }
+    .insights article, .skills article { padding-left: 2.1mm; border-left: .45mm solid #68b4bd; break-inside: avoid; }
+    .insights h3, .skills h3 { margin-bottom: .65mm; font-size: 9.1pt; line-height: 1.16; }
+    .insights p, .skills p { color: var(--copy); font-size: 8.35pt; line-height: 1.35; }
+    .preview { padding: 2mm 3mm; background: var(--wash); color: var(--copy); font-size: 8.35pt; line-height: 1.4; overflow-wrap: anywhere; }
+    .preview .eyebrow { display: block; margin-bottom: .6mm; }
+    .resources article { padding: 2.6mm; border-top: .5mm solid #04909b; background: var(--wash); }
+    .resources h3 { margin-bottom: 1.05mm; color: #075d68; font-size: 11pt; }
+    .resources p { color: var(--copy); font-size: 8.7pt; }
+    .schedule { display: grid; gap: 2.2mm; padding: 0; margin: 0; list-style: none; }
+    .schedule li { display: grid; grid-template-columns: 28mm minmax(0, 1fr); gap: 3mm; align-items: start; border: .23mm solid var(--rule); padding: 2.8mm 3mm; break-inside: avoid; }
+    .schedule h3 { margin-bottom: .7mm; font-size: 10.6pt; }
+    .schedule p { color: var(--copy); font-size: 9pt; line-height: 1.34; }
+    .schedule .eyebrow { display: inline-block; padding-top: .55mm; }
+    .flow { margin-top: 2mm; color: #125c68; font: 7.9pt/1.45 var(--mono); }
+    .contact { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1mm 4mm; padding: 3mm 3.5mm; background: var(--slate); color: #e3f3fa; font-size: 9pt; }
+    .contact a { color: var(--light-cyan); }
+    .foot { margin-top: auto; display: flex; justify-content: space-between; align-items: baseline; gap: 3mm; padding-top: 2mm; border-top: .25mm solid var(--rule); }
+    @media screen {
+      .sheet { box-shadow: 0 1.5mm 7mm #172d3a1c; }
+    }
+    @media print {
+      body { background: #fff; }
+      .sheet { width: auto; min-height: 266mm; margin: 0; padding: 0; }
+      .sheet + .sheet { page-break-before: always; break-before: page; }
+      .hero, .headline, .stats, .insights, .preview, .resources, .contact, .foot { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="sheet" aria-labelledby="chrono">
+      <div class="masthead">
+        <p class="eyebrow">V2Fun 2026 AI 3D Hackathon</p>
+        <p class="folio">Global Online Track · Applicant</p>
+      </div>
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Independent AI Creator</p>
+          <h1>Zichen Zhou</h1>
+          <p class="role">Interactive Spatial Product Builder</p>
+          <p class="location">Wuxi, China · AI-native rapid prototyping</p>
+        </div>
+        <aside class="live" aria-label="Live links">
+          <p class="eyebrow">Live links</p>
+          <a href="https://zzc13771199230-ai.github.io/v2fun-portfolio/">Live Web Portfolio ↗</a>
+          <a href="https://zzc13771199230-ai.github.io/v2fun-portfolio/chrono-room.html">Play Chrono-Room 3D →</a>
+          <a href="https://lbsai.amap.com/share/chat/s_TRq10On88IFv36vN">Open Guangchi SiteLab ↗</a>
+        </aside>
+      </header>
+      <header class="headline">
+        <p class="eyebrow">01 / Project spotlight · Three.js WebGL concept</p>
+        <h2 id="chrono">Chrono-Room</h2>
+        <p class="subtitle">The Memory Alchemist’s Studio</p>
+      </header>
+      <p class="lede"><strong>One Room, Infinite Worlds.</strong> What if one 15 m² study folded three parallel universes into the same space? In this browser-playable concept, three tabletop Time Relics let visitors switch worlds in real time while the room’s architectural footprint stays fixed.</p>
+      <div class="worlds">
+        <figure>
+          <div class="render">
+            <span>Prototype capture unavailable</span>
+            <img src="./assets/chrono_world1_study.png" alt="Prototype render of the 1986 Sunlit Study" data-world-render>
+          </div>
+          <figcaption><strong>1986 Sunlit Study</strong><span>Vintage tube radio</span></figcaption>
+        </figure>
+        <figure>
+          <div class="render">
+            <span>Prototype capture unavailable</span>
+            <img src="./assets/chrono_world2_cyber.png" alt="Prototype render of the 2086 Cyber Zero-G Atelier" data-world-render>
+          </div>
+          <figcaption><strong>2086 Cyber Zero-G Atelier</strong><span>Holographic chronometer</span></figcaption>
+        </figure>
+        <figure>
+          <div class="render">
+            <span>Prototype capture unavailable</span>
+            <img src="./assets/chrono_world3_astral.png" alt="Prototype render of the Astral Observatory" data-world-render>
+          </div>
+          <figcaption><strong>Astral Observatory</strong><span>Celestial astrolabe</span></figcaption>
+        </figure>
+      </div>
+      <section aria-labelledby="pipeline">
+        <h3 class="block-title" id="pipeline">Planned V2Fun integration</h3>
+        <table class="pipeline">
+          <thead><tr><th scope="col">Stage</th><th scope="col">Application in Chrono-Room</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">01 / AI 3D Modeling</th><td>Use text/image-to-3D and multi-view generation for PBR-textured hero furniture, relics, books, and props.</td></tr>
+            <tr><th scope="row">02 / Auto-Rigging → AI Mocap</th><td>Rig the Room Guardian and animate studying and inspecting, zero-gravity floating, and celestial conducting.</td></tr>
+            <tr><th scope="row">03 / V2Fun API</th><td>Turn a visitor’s “What If” prompt into a GLB prop and spawn it inside the room.</td></tr>
+            <tr><th scope="row">04 / WebGL delivery</th><td>Package a zero-install browser build, a 1080p narrative showcase, and an exportable GLB showcase.</td></tr>
+          </tbody>
+        </table>
+        <p class="award-note">Upon approval, the project will target Best Use of V2Fun and the overall awards.</p>
+      </section>
+      <footer class="foot folio"><span>Zichen Zhou · Portfolio</span><span>01 / 03</span></footer>
+    </section>
+
+    <section class="sheet" aria-labelledby="guangchi">
+      <header class="headline">
+        <p class="eyebrow">02 / Shipped proof of execution · December 2026</p>
+        <h2 id="guangchi">Guangchi SiteLab</h2>
+        <p class="subtitle">AI-Powered EV Supercharging &amp; Light-Retail Decision Sandbox</p>
+      </header>
+      <p class="lede">Official shipped entry for the <strong>2026 Amap Spatial Intelligence Developer Competition (ExploreMap V2)</strong>. The sandbox helps operators find sites with day and night demand and test light-retail revenue amid charging-fee price wars.</p>
+      <dl class="stats">
+        <div><dt>Urban zones in Wuxi</dt><dd>4</dd></div>
+        <div><dt>Shorter modeled payback</dt><dd>55%</dd></div>
+        <div><dt>Zero-dependency sandbox</dt><dd>62.1 KB</dd></div>
+        <div><dt>Single-peak trap guard</dt><dd>B &lt; 30</dd></div>
+      </dl>
+      <div class="shots" aria-label="Guangchi SiteLab screenshots">
+        <figure>
+          <div class="capture"><img src="./assets/guangchi_s1_home.png" width="1024" height="640" alt="Guangchi SiteLab home showing KPI tiles, a zone ranking, and preset controls"></div>
+          <figcaption><strong>KPI dashboard &amp; strategy presets</strong></figcaption>
+        </figure>
+        <figure>
+          <div class="capture"><img src="./assets/guangchi_s2_charts.png" width="1024" height="640" alt="Five demand and siting sliders beside radar and bar charts"></div>
+          <figcaption><strong>Five-factor weights &amp; SVG charts</strong></figcaption>
+        </figure>
+        <figure>
+          <div class="capture"><img src="./assets/guangchi_s4_roi.png" width="1024" height="640" alt="Ranked sites and the interactive ROI calculator"></div>
+          <figcaption><strong>Site leaderboard &amp; ROI simulator</strong></figcaption>
+        </figure>
+        <figure>
+          <div class="capture"><img src="./assets/guangchi_s5_micro.png" width="1024" height="640" alt="Micro-location features and a single- versus dual-peak payback comparison"></div>
+          <figcaption><strong>Micro-location &amp; single- versus dual-peak payback</strong></figcaption>
+        </figure>
+      </div>
+      <div class="insights" aria-label="Verified findings">
+        <article>
+          <h3>Geospatial inputs &amp; demand balance</h3>
+          <p>1.5 km geofences, 5/10-min driving isochrones, real POI structure, 100 m temporal footfall grids, and road traffic. Five factors: daytime demand (D), nighttime demand (N), blue-ocean competition (C), road accessibility (A), and light-retail uplift (M).</p>
+        </article>
+        <article>
+          <h3>The guardrail caught a hidden single peak</h3>
+          <p><code>B = min(D,N)/max(D,N) × √(D×N)</code>. For Xinwu Wangzhuang, a <strong>100.0</strong> blue-ocean score masked <strong>B = 15.9</strong> and a <strong>−32%</strong> weekend traffic drop. The guardrail flags B &lt; 30.</p>
+        </article>
+        <article>
+          <h3>Xishan East Station ranked #1</h3>
+          <p><strong>61.5 pts</strong>, <strong>B = 30.1</strong>, <strong>36.2%</strong> night and late-night traffic share, and <strong>2.28 km²</strong> of five-minute driving reach.</p>
+        </article>
+        <article>
+          <h3>Payback moved from 98.0 to 44.3 months</h3>
+          <p>The model cuts payback <strong>55%</strong> for a 12-charger site, pairing dual-peak siting with a self-service car wash and driver hot-meal kiosk.</p>
+        </article>
+      </div>
+      <div class="preview">
+        <span class="eyebrow">Live preview · Single-file HTML</span>
+        <p><a href="https://lbsai.amap.com/share/chat/s_TRq10On88IFv36vN">https://lbsai.amap.com/share/chat/s_TRq10On88IFv36vN</a></p>
+        <p>Scroll to the end of Turn 4 and open <code>guangchi-wuxi-sandbox.html</code>. Four structured agentic iterations delivered three strategy presets, 0.1% largest-remainder weight normalization, interactive SVG charts, and live ROI calculations.</p>
+      </div>
+      <footer class="foot folio"><span>Zichen Zhou · Portfolio</span><span>02 / 03</span></footer>
+    </section>
+
+    <section class="sheet" aria-labelledby="execution">
+      <header class="headline">
+        <p class="eyebrow">03 / Execution plan · Dec 9–12, 2026</p>
+        <h2 id="execution">V2Fun 2026 Hackathon<br>Execution Plan</h2>
+        <p class="subtitle">From procedural room to an AI-generated spatial experience</p>
+      </header>
+      <p class="lede">Upon approval, use V2Fun’s creation and API resources to replace hero assets, animate the Room Guardian, and build live prompt-to-prop generation into the WebGL room.</p>
+      <div class="resources" aria-label="Planned use of applicant resources">
+        <article><h3>1 month Premium</h3><p>Use the web tools to iterate on multi-view inputs and refine the asset and motion sets across worlds.</p></article>
+        <article><h3>2,000 creation credits</h3><p>Prioritize the three Time Relics, hero furniture, supporting props, and Room Guardian motion.</p></article>
+        <article><h3>2,000 API credits</h3><p>Validate the live prompt-to-GLB flow and reserve credits for end-to-end rehearsal and review.</p></article>
+      </div>
+      <ol class="schedule">
+        <li>
+          <span class="eyebrow">Day 1 · Dec 9</span>
+          <div><h3>Generate the world assets</h3><p>Produce the vintage tube radio, holographic chronometer, celestial astrolabe, and supporting props using text/image-to-3D and multi-view workflows. Review silhouettes, materials, and scale in the existing room.</p></div>
+        </li>
+        <li>
+          <span class="eyebrow">Day 2 · Dec 10</span>
+          <div><h3>Auto-rig, capture motion, and connect the API</h3><p>Rig the Room Guardian and map three AI Mocap states to the relics. Connect the in-room prompt bar to V2Fun generation, load the returned GLB, and check feedback for success and failure.</p></div>
+        </li>
+        <li>
+          <span class="eyebrow">Day 3 · Dec 11</span>
+          <div><h3>Polish the demo, record the story, and export GLB</h3><p>Check room transitions and asset loading, record the 1080p narrative walkthrough, and package the browser link, GLB export, and reviewer notes for the Dec 12 submission.</p></div>
+        </li>
+      </ol>
+      <section aria-labelledby="capabilities">
+        <h3 class="block-title" id="capabilities">Creator capabilities &amp; AI-native workflow</h3>
+        <div class="skills">
+          <article><h3>AI-native rapid prototyping</h3><p>Use vibe coding and structured agentic iterations to get from a raw concept to a testable browser demo in days.</p></article>
+          <article><h3>Interactive web &amp; WebGL</h3><p>Build direct manipulation, state changes, and browser delivery around a shareable entry point.</p></article>
+          <article><h3>Spatial &amp; data modeling</h3><p>Turn catchments, competing demand, and payback assumptions into interactive scenario tools.</p></article>
+          <article><h3>End-to-end hackathon execution</h3><p>Deliver a live demo, a 1080p walkthrough, and reviewer documentation as one package.</p></article>
+        </div>
+        <p class="flow">Scope the interaction → build a playable slice → verify the flow → package the demo.</p>
+      </section>
+      <address class="contact">
+        <span><strong>Zichen Zhou</strong> · Wuxi, China</span>
+        <a href="mailto:2674766937@qq.com">2674766937@qq.com</a>
+      </address>
+      <footer class="foot folio"><span>V2Fun 2026 · Global Online Track applicant</span><span>03 / 03</span></footer>
+    </section>
+  </main>
+  <script>
+    for (const image of document.querySelectorAll('[data-world-render]')) {
+      const reveal = () => image.parentElement.classList.add('has-render');
+      if (image.complete && image.naturalWidth) reveal();
+      else image.addEventListener('load', reveal, { once: true });
+    }
+  </script>
+</body>
+</html>
