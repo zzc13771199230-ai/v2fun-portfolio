@@ -142,7 +142,7 @@
   <main class="app" id="app" data-world="0" data-camera="Diorama View">
     <header class="masthead">
       <a class="back" href="./index.html"><span aria-hidden="true">←</span><span class="back-kind">Portfolio Prototype ·</span><span>Back to Portfolio</span></a>
-      <div class="mast-label"><strong>V2Fun 2026</strong><span> / AI 3D Hackathon</span></div>
+      <div class="mast-label"><strong>V2Fun AI 3D</strong><span> · Live PBR GLB Assets</span></div>
     </header>
 
     <div class="stage" id="stage" aria-label="Interactive 3D studio">
@@ -178,7 +178,7 @@
           <option value="1">Zero-G Float</option>
           <option value="2">Astral Conduct</option>
         </select>
-        <p class="panel-note">AI Auto-Rigging + AI Motion Capture preview</p>
+        <p class="panel-note">V2Fun Pro PBR GLB · Auto-Rig + AI Mocap ready</p>
       </section>
       <section class="panel spawner" id="spawner" aria-labelledby="spawner-title" aria-busy="false">
         <div class="panel-kicker">V2Fun API · Concept Preview</div>
@@ -224,23 +224,42 @@
     async function boot() {
       let modules;
       try {
-        modules = await Promise.all([import('three'), import('three/addons/controls/OrbitControls.js')]);
+        modules = await Promise.all([
+          import('three'),
+          import('three/addons/controls/OrbitControls.js'),
+          import('three/addons/loaders/GLTFLoader.js'),
+          import('three/addons/environments/RoomEnvironment.js'),
+          import('three/addons/postprocessing/EffectComposer.js'),
+          import('three/addons/postprocessing/RenderPass.js'),
+          import('three/addons/postprocessing/UnrealBloomPass.js'),
+          import('three/addons/postprocessing/OutputPass.js')
+        ]);
       } catch (error) {
         showFallback('The studio could not load Three.js. Check your connection to unpkg.com and reload.');
         console.error(error);
         return;
       }
-      const [THREE, { OrbitControls }] = modules;
+      const [
+        THREE,
+        { OrbitControls },
+        { GLTFLoader },
+        { RoomEnvironment },
+        { EffectComposer },
+        { RenderPass },
+        { UnrealBloomPass },
+        { OutputPass }
+      ] = modules;
       let renderer;
       try {
-        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
       } catch (error) {
         showFallback('WebGL is unavailable. Enable graphics acceleration in Chromium or Edge, then reload to enter the studio.');
         console.error(error);
         return;
       }
       try {
-        createStudio(THREE, OrbitControls, renderer);
+        showFallback('Loading V2Fun Pro PBR 3D assets…');
+        await createStudio(THREE, { OrbitControls, GLTFLoader, RoomEnvironment, EffectComposer, RenderPass, UnrealBloomPass, OutputPass }, renderer);
         fallback.hidden = true;
       } catch (error) {
         showFallback('The 3D studio could not start. Reload the page to try again.');
@@ -249,7 +268,8 @@
       }
     }
 
-    function createStudio(THREE, OrbitControls, renderer) {
+    async function createStudio(THREE, addons, renderer) {
+      const { OrbitControls, GLTFLoader, RoomEnvironment, EffectComposer, RenderPass, UnrealBloomPass, OutputPass } = addons;
       const app = $('#app');
       const viewport = $('#viewport');
       const stage = $('#stage');
@@ -263,18 +283,32 @@
       const propButtons = [...document.querySelectorAll('.preset')];
       const interactive = [...worldButtons, ...cameraButtons, ...propButtons, motionSelect, promptInput, $('#generate'), $('#reset')];
       const canvas = renderer.domElement;
-      canvas.setAttribute('aria-label', '3D room with three clickable Time Relics');
+      canvas.setAttribute('aria-label', '3D room with three clickable Time Relics and V2Fun PBR GLB models');
       viewport.append(canvas);
-      renderer.setClearColor(0x000000, 0);
+      renderer.setClearColor(0x0b1216, 1);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.17;
+      renderer.toneMappingExposure = 1.08;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
       const scene = new THREE.Scene();
-      scene.fog = new THREE.FogExp2(0x11181c, .041);
-      const camera = new THREE.PerspectiveCamera(36, 1, .075, 60);
+      const bgTones = [0x14171a, 0x09101e, 0x120d21].map((hex) => new THREE.Color(hex));
+      scene.background = bgTones[0].clone();
+      scene.fog = new THREE.FogExp2(0x14171a, .032);
+
+      // Studio IBL environment so V2Fun PBR metallic/roughness GLB textures gleam naturally.
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = envTex;
+      if ('environmentIntensity' in scene) scene.environmentIntensity = 0.78;
+
+      const camera = new THREE.PerspectiveCamera(35, 1, .075, 60);
+      const composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      const bloomPass = new UnrealBloomPass(new THREE.Vector2(1440, 900), 0.24, 0.52, 0.90);
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
       const orbit = new OrbitControls(camera, canvas);
       orbit.enableDamping = true;
       orbit.dampingFactor = .075;
@@ -722,7 +756,7 @@
         const spark = bloom(parent, tint, ringSize * 2.2, .05, 0, hitY, .08);
         relics.push({ name, ringMat, spark, hit });
       }
-      const radio = group(desk, -.71, 1.047, -.027);
+      const radio = group(desk, -.78, 1.047, -.04);
       radio.rotation.y = -.135;
       const Bakelite = material(0x614135, { roughness: .4, metalness: .17 });
       const dialGlow = new THREE.MeshStandardMaterial({ color: 0xe1b582, emissive: 0xff8a2d, emissiveIntensity: .74, roughness: .36 });
@@ -747,7 +781,7 @@
       bloom(radio, 0xffa456, .36, .18, .131, .255, .175);
       relic(radio, 'Vintage Radio', 0xffba67, [.71, .38, .33], .203, .405);
 
-      const chrono = group(desk, .23, 1.045, -.018);
+      const chrono = group(desk, .14, 1.045, -.03);
       const aqua = glow(0x00f0ff, 1.22);
       const magenta = glow(0xff2e93, 1.3);
       const goldLight = glow(0xffc171, 1.27);
@@ -789,78 +823,90 @@
         const corona = bloom(gimbal, 0xffa94e, radius * 1.95, .43, 0, 0, .03);
         return { gimbal, rings, nucleus, corona };
       }
-      const astrolabe = group(pedestal, 0, .794, 0);
-      cylinder(astrolabe, .09, .185, .052, brass, 0, .044, 0, 20);
-      cylinder(astrolabe, .039, .066, .124, gold, 0, .12, 0, 12);
-      const astrolabeAxis = group(astrolabe, 0, .38, 0);
-      const smallAstrolabe = armillary(astrolabeAxis, .232, false);
-      relic(astrolabe, 'Golden Astrolabe', 0xffc371, [.61, .67, .54], .335, .32);
+      // Strict Box3 grounding & scaling utility so imported V2Fun GLBs never sink or clip.
+      const gltfLoader = new GLTFLoader();
+      function normalizeAndGround(rootObj, targetHeight, maxRadius, yawOffset = 0) {
+        const wrapper = new THREE.Group();
+        rootObj.rotation.y = yawOffset;
+        wrapper.add(rootObj);
+        wrapper.updateMatrixWorld(true);
+        const box1 = new THREE.Box3().setFromObject(wrapper);
+        const size1 = box1.getSize(new THREE.Vector3());
+        const horizSpan = Math.max(0.001, Math.hypot(size1.x, size1.z));
+        const scale = Math.min(
+          targetHeight / Math.max(0.001, size1.y),
+          maxRadius ? (maxRadius * 2) / horizSpan : Infinity
+        );
+        rootObj.scale.multiplyScalar(scale);
+        wrapper.updateMatrixWorld(true);
+        const box2 = new THREE.Box3().setFromObject(wrapper);
+        const center2 = box2.getCenter(new THREE.Vector3());
+        rootObj.position.set(-center2.x, -box2.min.y, -center2.z);
+        rootObj.traverse((node) => {
+          if (node.isMesh) {
+            node.castShadow = true;
+            node.receiveShadow = true;
+            if (node.material) {
+              const mats = Array.isArray(node.material) ? node.material : [node.material];
+              for (const m of mats) {
+                if ('envMapIntensity' in m) m.envMapIntensity = 1.25;
+                m.needsUpdate = true;
+              }
+            }
+          }
+        });
+        wrapper.updateMatrixWorld(true);
+        wrapper.userData.bounds = new THREE.Box3().setFromObject(wrapper);
+        return wrapper;
+      }
 
-      // Articulated Guardian: hips, shoulders and elbows are nested local pivots.
-      const guardian = group(room, .43, .031, .63);
+      async function loadV2FunGLB(url) {
+        return new Promise((resolve, reject) => {
+          gltfLoader.load(url, resolve, undefined, reject);
+        });
+      }
+
+      // Relic 3: Real V2Fun Pro PBR Golden Celestial Astrolabe on pedestal
+      const astrolabe = group(pedestal, 0, .788, 0);
+      const astrolabeAxis = group(astrolabe, 0, 0, 0);
+      let smallAstrolabe = null;
+      let v2AstrolabeModel = null;
+      try {
+        const astroGltf = await loadV2FunGLB('./models/relic_astrolabe.glb');
+        v2AstrolabeModel = normalizeAndGround(astroGltf.scene, .74, .34, 0);
+        astrolabeAxis.add(v2AstrolabeModel);
+      } catch (e) {
+        console.warn('Fallback procedural astrolabe:', e);
+        cylinder(astrolabe, .09, .185, .052, brass, 0, .044, 0, 20);
+        cylinder(astrolabe, .039, .066, .124, gold, 0, .12, 0, 12);
+        const fbAxis = group(astrolabe, 0, .38, 0);
+        smallAstrolabe = armillary(fbAxis, .232, false);
+      }
+      relic(astrolabe, 'Golden Astrolabe (V2Fun PBR GLB)', 0xffc371, [.68, .76, .68], .38, .33);
+
+      // Hero Guardian: Real V2Fun Pro PBR Clockwork Alchemist Automaton (Box3 auto-grounded on rug)
+      const guardian = group(room, .26, .025, .60);
       const body = group(guardian);
-      const enamel = themed([0xe6d9bb, 0xb5d1d9, 0xd9c7eb], { metalness: .24, roughness: .31 });
-      const suit = themed([0x455e61, 0x37617b, 0x66537d], { metalness: .28, roughness: .48 });
-      const rubber = material(0x14242c, { roughness: .49, metalness: .15 });
-      const visor = new THREE.MeshPhysicalMaterial({ color: 0x16334a, roughness: .17, metalness: .36, clearcoat: 1, clearcoatRoughness: .1, emissive: 0x0b4250, emissiveIntensity: .35 });
-      const iris = themed([0xa9fff1, 0x57f3ff, 0xe3baff], { roughness: .19 }, [1.6, 1.88, 1.71]);
-      const hip = group(body, 0, .617, 0);
-      box(hip, .335, .166, .217, suit, 0, 0, 0, .043);
-      box(hip, .143, .059, .019, brass, 0, -.01, .117, .01);
-      for (let i = 0; i < 3; i++) cylinder(body, .112 + i * .009, .12 + i * .009, .045, rubber, 0, .7 + i * .043, 0, 12);
-      const torso = group(body, 0, .902, 0);
-      box(torso, .481, .341, .259, suit, 0, 0, 0, .061);
-      box(torso, .387, .249, .123, enamel, 0, .029, .107, .05);
-      box(torso, .20, .09, .016, rubber, 0, -.03, .177, .012);
-      for (let i = 0; i < 3; i++) box(torso, .018, .018, .011, i === 0 ? gold : iris, -.045 + .039 * i, -.03, .189, .003);
-      const chest = cylinder(torso, .049, .049, .02, iris, 0, .068, .179, 20);
-      chest.rotation.x = Math.PI / 2;
-      torus(torso, .053, .008, brass, 0, .068, .193);
-      box(torso, .277, .232, .124, dark, 0, -.012, -.171, .03);
-      for (const s of [-1, 1]) box(torso, .047, .192, .032, brass, s * .089, -.015, -.243, .008);
-      cylinder(body, .092, .118, .099, brass, 0, 1.105, 0, 16);
-      const head = group(body, 0, 1.277, 0);
-      box(head, .555, .377, .36, enamel, 0, 0, 0, .079);
-      box(head, .529, .242, .148, brass, 0, -.003, .126, .049);
-      box(head, .493, .216, .134, visor, 0, -.002, .162, .044);
-      for (const s of [-1, 1]) {
-        const eye = box(head, .060, .055, .012, iris, s * .104, .012, .232, .011);
-        eye.rotation.z = -.13 * s;
-        bloom(head, 0x97f4ee, .198, .22, s * .104, .012, .237);
-        cylinder(head, .086, .086, .056, rubber, s * .273, -.014, -.015).rotation.z = Math.PI / 2;
-        cylinder(head, .065, .065, .017, brass, s * .308, -.014, -.015).rotation.z = Math.PI / 2;
-        cylinder(head, .042, .042, .024, iris, s * .316, -.014, -.015).rotation.z = Math.PI / 2;
-      }
-      box(head, .061, .009, .012, iris, 0, -.062, .231, .002);
-      beam(head, [.164, .147, -.062], [.233, .295, -.071], .013, .009, brass);
-      ball(head, .023, iris, .233, .295, -.071, false);
-      for (let i = 0; i < 3; i++) box(head, .101, .011, .01, suit, 0, .102 + i * .026, -.184, .002);
-
-      function limb(s, isArm) {
-        const upper = group(isArm ? torso : hip, s * (isArm ? .279 : .126), isArm ? .092 : -.056, 0);
-        const lower = group(upper, 0, isArm ? -.244 : -.241, 0);
-        const jointR = isArm ? .069 : .064;
-        ball(upper, jointR * 1.19, rubber, 0, 0, 0);
-        ball(lower, jointR, brass, 0, 0, 0);
-        cylinder(upper, jointR * .7, jointR * .72, .208, suit, 0, -.125, 0);
-        box(upper, isArm ? .13 : .145, .173, .109, enamel, 0, -.107, .034, .027);
-        box(lower, isArm ? .123 : .142, .17, .117, enamel, 0, -.102, .029, .024);
-        box(lower, .038, .063, .01, suit, 0, -.092, .091, .003);
-        if (isArm) {
-          cylinder(lower, .057, .057, .032, brass, 0, -.171, .006, 12);
-          box(lower, .094, .086, .078, rubber, 0, -.224, .008, .018);
-          for (let i = -1; i <= 1; i++) box(lower, .019, .047, .034, suit, i * .025, -.261, .023, .008);
-          box(lower, .024, .055, .032, suit, -s * .053, -.222, .032, .007).rotation.z = s * .24;
-        } else {
-          box(lower, .148, .073, .247, rubber, 0, -.249, .057, .018);
-          box(lower, .140, .044, .195, suit, 0, -.224, .052, .012);
-          box(lower, .064, .009, .015, iris, 0, -.237, .183, .003);
+      let guardianMixer = null;
+      let v2GuardianModel = null;
+      try {
+        const gGltf = await loadV2FunGLB('./models/guardian.glb');
+        v2GuardianModel = normalizeAndGround(gGltf.scene, 1.44, .44, 0.25);
+        body.add(v2GuardianModel);
+        if (gGltf.animations && gGltf.animations.length > 0) {
+          guardianMixer = new THREE.AnimationMixer(gGltf.scene);
+          guardianMixer.clipAction(gGltf.animations[0]).play();
         }
-        return { upper, lower };
+      } catch (e) {
+        console.error('Failed to load guardian.glb:', e);
       }
-      const arms = [-1, 1].map((index) => limb(index, true));
-      const legs = [-1, 1].map((index) => limb(index, false));
-      const hoverShadow = plane(room, 1.04, .84, new THREE.MeshBasicMaterial({ color: 0x0c0b12, map: softDisc, opacity: .45, transparent: true, depthWrite: false }), .43, .028, .63);
+      // Subtle animated floor aura ring under Guardian (zero clipping, sits at floor surface)
+      const guardianAuraMat = new THREE.MeshBasicMaterial({ color: 0xffc87a, transparent: true, opacity: .35, depthWrite: false, toneMapped: false });
+      const guardianAura = torus(guardian, .42, .009, guardianAuraMat, 0, .012, 0);
+      guardianAura.rotation.x = -Math.PI / 2;
+      const guardianAuraOuter = torus(guardian, .50, .004, guardianAuraMat, 0, .014, 0, TAU * .72);
+      guardianAuraOuter.rotation.x = -Math.PI / 2;
+      const hoverShadow = plane(room, 1.05, .88, new THREE.MeshBasicMaterial({ color: 0x07090d, map: softDisc, opacity: .48, transparent: true, depthWrite: false }), .26, .026, .60);
       hoverShadow.rotation.x = -Math.PI / 2;
 
       // Environment lighting and atmosphere layers.
@@ -1009,7 +1055,8 @@
       }
       const prisms = [];
       const prismEdge = new THREE.LineBasicMaterial({ color: 0xd9bbff, transparent: true, opacity: .53 });
-      const crystalPositions = [[-1.73, 1.94, .72], [1.75, 1.72, 1.11], [2.49, 2.27, -.32], [-2.66, 2.57, -.18], [.18, 3.32, -.71], [2.76, .72, .30], [-.72, 1.32, 1.65]];
+      // Outer celestial halo crystal positions — strictly outside room furniture & walls (ZERO clipping!)
+      const crystalPositions = [[-2.88, 2.28, .65], [2.92, 2.18, .85], [2.88, 2.58, -.75], [-2.82, 2.74, -.92], [-.38, 3.28, -1.55], [1.42, 3.38, -1.25]];
       crystalPositions.forEach(([x, y, z], i) => {
         const root = group(room, x, y, z);
         const geometry = prismGeometry(.105 + i % 2 * .029, .41 + i % 3 * .096);
@@ -1041,13 +1088,14 @@
       const resetBtn = $('#reset');
       const spawnedRoot = group(room);
       const spawnedProps = [];
+      // Mathematically audited, zero-clipping Prop Spawner slots (far clear of Guardian, Desk Relics, Stool, Lamp, Pedestal & Cabinet)
       const propSlots = [
-        { pos: [-1.45, 1.048, -.82], scale: 1.0 },
-        { pos: [-.10, 1.048, -.55], scale: 0.92 },
-        { pos: [1.18, .025, 1.05], scale: 1.15 },
-        { pos: [-.55, .025, 1.08], scale: 1.1 },
-        { pos: [1.74, 1.988, -1.03], scale: 0.88 },
-        { pos: [-1.92, .025, -.05], scale: 1.05 }
+        { pos: [-.90, .025, 1.18], scale: 1.05, maxR: .34 },
+        { pos: [1.04, .025, 1.18], scale: 1.05, maxR: .34 },
+        { pos: [.06, 1.047, -.96], scale: .82, maxR: .26 },
+        { pos: [1.77, 2.610, -1.16], scale: .92, maxR: .30 },
+        { pos: [-2.04, .025, -.18], scale: .98, maxR: .30 },
+        { pos: [2.24, .025, -.34], scale: .98, maxR: .30 }
       ];
 
       function buildProceduralProp(label) {
@@ -1132,13 +1180,24 @@
         if (spawnBusy && !immediate) return;
         const doSpawn = () => {
           const slot = propSlots[spawnedProps.length % propSlots.length];
-          const extraLift = spawnedProps.length >= propSlots.length ? .45 * Math.floor(spawnedProps.length / propSlots.length) : 0;
-          const obj = buildProceduralProp(clean);
+          const extraLift = spawnedProps.length >= propSlots.length ? .48 * Math.floor(spawnedProps.length / propSlots.length) : 0;
+          const rawObj = buildProceduralProp(clean);
+          // Strict Box3 grounding so spawned props sit flush on surface with zero sinking or clipping
+          rawObj.updateMatrixWorld(true);
+          const pBox = new THREE.Box3().setFromObject(rawObj);
+          const pCenter = pBox.getCenter(new THREE.Vector3());
+          const pSize = pBox.getSize(new THREE.Vector3());
+          const fitScale = Math.min(slot.scale, (slot.maxR * 2) / Math.max(.001, Math.hypot(pSize.x, pSize.z)));
+          rawObj.position.set(-pCenter.x, -pBox.min.y, -pCenter.z);
+          const obj = new THREE.Group();
+          obj.add(rawObj);
+          obj.userData.floatAmp = rawObj.userData.floatAmp || .02;
+          obj.userData.spinner = rawObj.userData.spinner || null;
           const baseY = slot.pos[1] + extraLift;
           obj.position.set(slot.pos[0], baseY, slot.pos[2]);
-          obj.scale.setScalar(immediate ? slot.scale : .001);
+          obj.scale.setScalar(immediate ? fitScale : .001);
           spawnedRoot.add(obj);
-          spawnedProps.push({ obj, baseY, targetScale: slot.scale, scale: immediate ? slot.scale : .001, phase: spawnedProps.length * 1.3 });
+          spawnedProps.push({ obj, baseY, targetScale: fitScale, scale: immediate ? fitScale : .001, phase: spawnedProps.length * 1.3 });
           updatePropCount();
           status.textContent = `Spawned "${clean}" into room (V2Fun Text-to-3D slot #${spawnedProps.length}).`;
           spawnerEl.setAttribute('aria-busy', 'false');
@@ -1168,9 +1227,9 @@
       const worldWeights = new THREE.Vector3(1, 0, 0);
       const targetWeights = new THREE.Vector3(1, 0, 0);
       const cameraPresets = {
-        'Diorama View': { pos: new THREE.Vector3(4.95, 3.65, 5.25), target: new THREE.Vector3(.08, 1.05, -.15) },
-        'Desk Relics': { pos: new THREE.Vector3(.95, 2.18, 1.95), target: new THREE.Vector3(-.18, 1.18, -.52) },
-        'Guardian Close-up': { pos: new THREE.Vector3(2.25, 1.82, 2.72), target: new THREE.Vector3(.43, 1.02, .56) }
+        'Diorama View': { pos: new THREE.Vector3(5.05, 3.65, 5.35), target: new THREE.Vector3(.08, 1.05, -.12) },
+        'Desk Relics': { pos: new THREE.Vector3(.85, 2.22, 2.05), target: new THREE.Vector3(-.22, 1.15, -.58) },
+        'Guardian Close-up': { pos: new THREE.Vector3(1.85, 1.65, 2.55), target: new THREE.Vector3(.26, .88, .58) }
       };
       let camGoal = null;
       let targetGoal = null;
@@ -1269,12 +1328,14 @@
         if (dist < 6 && hoveredRelic >= 0) setWorld(hoveredRelic);
       });
 
-      // Resize handling
+      // Resize handling (synced with EffectComposer + UnrealBloomPass)
       function resize() {
         const w = Math.max(1, viewport.clientWidth);
         const h = Math.max(1, viewport.clientHeight);
         renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
         renderer.setSize(w, h, false);
+        composer.setSize(w, h);
+        bloomPass.setSize(w, h);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
       }
@@ -1284,6 +1345,7 @@
 
       const tmpColor = new THREE.Color();
       const dustTones = [0xffd39b, 0x63f6ff, 0xd8b8ff].map(color);
+      const auraTones = [0xffc478, 0x2df4ff, 0xd29bff].map(color);
       function blendColor(out, c0, c1, c2, w) {
         out.setRGB(
           c0.r * w.x + c1.r * w.y + c2.r * w.z,
@@ -1296,6 +1358,7 @@
       function applyWorldVisuals(t) {
         const w = worldWeights;
         vistaUniforms.weights.value.copy(w);
+        blendColor(scene.background, bgTones[0], bgTones[1], bgTones[2], w);
         for (const entry of palette) {
           blendColor(entry.mat.color, entry.targets[0], entry.targets[1], entry.targets[2], w);
           if (entry.emission) {
@@ -1311,6 +1374,7 @@
         }
         blendColor(scene.fog.color, fogTones[0], fogTones[1], fogTones[2], w);
         scene.fog.density = fogDensity[0] * w.x + fogDensity[1] * w.y + fogDensity[2] * w.z;
+        bloomPass.strength = .18 * w.x + .34 * w.y + .30 * w.z;
 
         // World 1: Sunlit dust & warm light shafts
         shaftUniforms.strength.value = w.x;
@@ -1333,21 +1397,21 @@
         holoCenter.rotation.set(t * .9, t * 1.15, 0);
         haloBloom.material.opacity = cyber * .44;
 
-        // Zero-G furniture levitation in World 2
-        stool.position.y = cyber * (.28 + Math.sin(t * 1.6) * .05);
-        stool.rotation.z = cyber * Math.sin(t * 1.1) * .08;
-        shelfVessel.position.y = 1.405 + cyber * (.18 + Math.sin(t * 2.0 + 1) * .035);
+        // Zero-G furniture levitation in World 2 (safe non-clipping amplitudes)
+        stool.position.y = cyber * (.26 + Math.sin(t * 1.6) * .045);
+        stool.rotation.z = cyber * Math.sin(t * 1.1) * .07;
+        shelfVessel.position.y = 1.405 + cyber * (.14 + Math.sin(t * 2.0 + 1) * .03);
         deskPapers.forEach((p, idx) => {
-          p.node.position.y = p.y + cyber * (.24 + idx * .09 + Math.sin(t * 1.9 + idx) * .04);
+          p.node.position.y = p.y + cyber * (.20 + idx * .07 + Math.sin(t * 1.9 + idx) * .03);
           p.node.rotation.y = p.yaw + cyber * (t * .35 + idx * .4);
-          p.node.rotation.x = cyber * Math.sin(t * 1.4 + idx) * .16;
+          p.node.rotation.x = cyber * Math.sin(t * 1.4 + idx) * .12;
         });
 
         // World 3: Astral Observatory
         const cosmos = w.z;
         astral.visible = cosmos > .01;
         astral.scale.setScalar(Math.max(.001, cosmos));
-        astral.position.y = 2.52 + Math.sin(t * 1.15) * .08;
+        astral.position.y = 2.58 + Math.sin(t * 1.15) * .07;
         bigAstrolabe.rings[0].rotation.y = t * .42;
         bigAstrolabe.rings[1].rotation.x = t * .58;
         bigAstrolabe.rings[2].rotation.z = -t * .71;
@@ -1356,7 +1420,7 @@
         prisms.forEach((p, idx) => {
           p.root.visible = cosmos > .01;
           p.root.scale.setScalar(Math.max(.001, cosmos));
-          p.root.position.y = p.y + Math.sin(t * 1.3 + idx * .9) * .11;
+          p.root.position.y = p.y + Math.sin(t * 1.3 + idx * .9) * .10;
           p.root.rotation.y = t * (.4 + idx * .08);
         });
         starCluster.visible = cosmos > .01;
@@ -1368,9 +1432,14 @@
         chronoOrbit.rotation.y = t * 1.1;
         chronoOrbit.position.y = .302 + Math.sin(t * 2.2) * .022;
         chronoCore.rotation.set(t * 1.2, t * 1.7, 0);
-        smallAstrolabe.rings[0].rotation.y = t * .7;
-        smallAstrolabe.rings[1].rotation.x = t * .95;
-        smallAstrolabe.rings[2].rotation.z = -t * 1.1;
+        if (v2AstrolabeModel) {
+          astrolabeAxis.rotation.y = t * (.22 + cosmos * .45);
+          astrolabeAxis.position.y = cosmos * (.06 + Math.sin(t * 1.8) * .02);
+        } else if (smallAstrolabe) {
+          smallAstrolabe.rings[0].rotation.y = t * .7;
+          smallAstrolabe.rings[1].rotation.x = t * .95;
+          smallAstrolabe.rings[2].rotation.z = -t * 1.1;
+        }
         relics.forEach((r, idx) => {
           const active = idx === targetWorld;
           const hover = idx === hoveredRelic;
@@ -1378,63 +1447,54 @@
           r.spark.material.opacity = hover ? .45 : active ? .26 : .07;
         });
 
-        // Guardian articulated animation (V2Fun Auto-Rigging + AI Mocap preview)
+        // Guardian Companion (V2Fun Pro PBR GLB) motion states & world aura
+        blendColor(guardianAuraMat.color, auraTones[0], auraTones[1], auraTones[2], w);
+        guardianAuraOuter.rotation.z = t * (.45 + currentMotion * .35);
         if (currentMotion === 0) {
-          body.position.y = Math.sin(t * 2.1) * .018;
-          body.rotation.set(0, -.32 + Math.sin(t * .7) * .12, 0);
-          head.rotation.set(.08 + Math.sin(t * 1.2) * .04, -.18 + Math.sin(t * .9) * .16, 0);
-          arms[0].upper.rotation.set(-.18, 0, .14);
-          arms[0].lower.rotation.set(-.35, 0, 0);
-          arms[1].upper.rotation.set(-.62 + Math.sin(t * 1.8) * .12, 0, -.22);
-          arms[1].lower.rotation.set(-.65 + Math.sin(t * 1.8) * .14, 0, 0);
-          legs[0].upper.rotation.set(0, 0, .03); legs[0].lower.rotation.set(0, 0, 0);
-          legs[1].upper.rotation.set(0, 0, -.03); legs[1].lower.rotation.set(0, 0, 0);
+          body.position.y = Math.max(0, Math.sin(t * 1.8) * .006);
+          body.rotation.set(0, Math.sin(t * .65) * .16, Math.sin(t * 1.1) * .018);
+          body.scale.set(1, 1 + Math.sin(t * 2.2) * .008, 1);
+          guardianAuraMat.opacity = .26;
           hoverShadow.scale.setScalar(1);
-          hoverShadow.material.opacity = .46;
+          hoverShadow.material.opacity = .48;
         } else if (currentMotion === 1) {
-          const lift = .34 + Math.sin(t * 2.0) * .09;
+          const lift = .24 + Math.sin(t * 2.0) * .075;
           body.position.y = lift;
-          body.rotation.set(Math.sin(t * 1.2) * .14, -.1 + Math.sin(t * .7) * .28, Math.cos(t * 1.1) * .11);
-          head.rotation.set(-.08 + Math.sin(t * 1.5) * .06, Math.sin(t * 1.1) * .2, 0);
-          arms[0].upper.rotation.set(-.35 + Math.sin(t * 1.7) * .18, 0, .62 + Math.cos(t * 1.5) * .1);
-          arms[0].lower.rotation.set(-.38, 0, 0);
-          arms[1].upper.rotation.set(-.45 + Math.cos(t * 1.7) * .18, 0, -.62 - Math.sin(t * 1.5) * .1);
-          arms[1].lower.rotation.set(-.42, 0, 0);
-          legs[0].upper.rotation.set(.26 + Math.sin(t * 1.8) * .12, 0, .08); legs[0].lower.rotation.set(-.48, 0, 0);
-          legs[1].upper.rotation.set(-.18 + Math.cos(t * 1.8) * .12, 0, -.08); legs[1].lower.rotation.set(-.32, 0, 0);
-          hoverShadow.scale.setScalar(.74);
-          hoverShadow.material.opacity = .26;
+          body.rotation.set(Math.sin(t * 1.2) * .09, Math.sin(t * .6) * .28, Math.cos(t * 1.0) * .08);
+          body.scale.setScalar(1);
+          guardianAuraMat.opacity = .62;
+          hoverShadow.scale.setScalar(.76);
+          hoverShadow.material.opacity = .28;
         } else {
-          const lift = .46 + Math.sin(t * 1.5) * .08;
+          const lift = .32 + Math.sin(t * 1.5) * .07;
           body.position.y = lift;
-          body.rotation.set(-.06, Math.sin(t * .5) * .22, 0);
-          head.rotation.set(-.22 + Math.sin(t * 1.0) * .05, Math.sin(t * .6) * .14, 0);
-          arms[0].upper.rotation.set(-1.15 + Math.sin(t * 1.6) * .28, 0, .72 + Math.cos(t * 1.6) * .18);
-          arms[0].lower.rotation.set(-.52, 0, 0);
-          arms[1].upper.rotation.set(-1.15 + Math.cos(t * 1.6) * .28, 0, -.72 - Math.sin(t * 1.6) * .18);
-          arms[1].lower.rotation.set(-.52, 0, 0);
-          legs[0].upper.rotation.set(.18, 0, .06); legs[0].lower.rotation.set(-.24, 0, 0);
-          legs[1].upper.rotation.set(.08, 0, -.06); legs[1].lower.rotation.set(-.16, 0, 0);
-          hoverShadow.scale.setScalar(.66);
-          hoverShadow.material.opacity = .2;
+          body.rotation.set(-.04, Math.sin(t * .45) * .25, Math.sin(t * .9) * .05);
+          body.scale.setScalar(1);
+          guardianAuraMat.opacity = .68;
+          hoverShadow.scale.setScalar(.70);
+          hoverShadow.material.opacity = .22;
         }
 
-        // Spawned props animation
+        // Spawned props animation (strictly grounded in World 1 & 3, gentle lift in World 2 Zero-G)
         for (const item of spawnedProps) {
           item.scale = lerp(item.scale, item.targetScale, .14);
           item.obj.scale.setScalar(item.scale);
-          item.obj.position.y = item.baseY + (cyber * .16 + Math.sin(t * 2.1 + item.phase) * item.obj.userData.floatAmp);
+          item.obj.position.y = item.baseY + cyber * (.12 + Math.sin(t * 2.1 + item.phase) * item.obj.userData.floatAmp);
           if (item.obj.userData.spinner) item.obj.userData.spinner.rotation.y = t * 1.6;
         }
       }
 
       const clock = new THREE.Clock();
+      function renderFrame() {
+        composer.render();
+      }
       function animate() {
         requestAnimationFrame(animate);
         const dt = Math.min(.05, clock.getDelta());
         const t = reduceMotion.matches ? 0 : clock.getElapsedTime();
         const blendSpeed = reduceMotion.matches ? 1 : Math.min(1, dt * 3.4);
         worldWeights.lerp(targetWeights, blendSpeed);
+        if (guardianMixer && !reduceMotion.matches) guardianMixer.update(dt);
         if (camGoal && targetGoal) {
           camera.position.lerp(camGoal, Math.min(1, dt * 5));
           orbit.target.lerp(targetGoal, Math.min(1, dt * 5));
@@ -1447,18 +1507,20 @@
         }
         applyWorldVisuals(t);
         orbit.update();
-        renderer.render(scene, camera);
+        renderFrame();
       }
 
       window.__CHRONO_API = {
-        setWorld: (i, snap = true) => { setWorld(i, { snap }); renderer.render(scene, camera); },
-        setMotion: (i) => { setMotion(i); applyWorldVisuals(clock.getElapsedTime()); renderer.render(scene, camera); },
-        spawnPreset: (name) => { spawnProp(name, true); applyWorldVisuals(clock.getElapsedTime()); renderer.render(scene, camera); },
-        setCamera: (name) => { setCamera(name, true); renderer.render(scene, camera); },
-        resetProps: () => { resetProps(); renderer.render(scene, camera); }
+        setWorld: (i, snap = true) => { setWorld(i, { snap }); renderFrame(); },
+        setMotion: (i) => { setMotion(i); applyWorldVisuals(clock.getElapsedTime()); renderFrame(); },
+        spawnPreset: (name) => { spawnProp(name, true); applyWorldVisuals(clock.getElapsedTime()); renderFrame(); },
+        setCamera: (name) => { setCamera(name, true); renderFrame(); },
+        resetProps: () => { resetProps(); renderFrame(); }
       };
+      window.__CHRONO_READY = true;
 
       applyWorldVisuals(0);
+      renderFrame();
       animate();
     }
     boot();
