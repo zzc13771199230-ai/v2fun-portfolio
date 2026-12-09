@@ -1,0 +1,24 @@
+{
+  "provenance": "procedural_test_rig",
+  "performer": "",
+  "propProvenance": "v2fun_ai_3d_modeling",
+  "enabledProps": ["lantern", "pedestal", "desk"],
+  "assets": {
+    "character": "./models/stage_manager.glb",
+    "lantern": "./models/ghost_light.glb",
+    "pedestal": "./models/pedestal.glb",
+    "desk": "./models/prompt_desk.glb"
+  },
+  "motion": {
+    "clipName": "",
+    "handBoneName": "",
+    "cue1Window": [2.45, 3.4],
+    "cue2Window": [7.55, 8.5],
+    "cue1Playback": [0.25, 3.55],
+    "cue2Playback": [5.35, 8.65],
+    "lampLocalOffset": [0, 0, 0],
+    "actorPosition": [-0.55, 0, -0.85],
+    "actorYaw": 0.35,
+    "modelYaw": 0
+  }
+}

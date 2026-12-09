@@ -1,0 +1,152 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { FIXTURE_MOTION, makeFixture } from './fixture.js';
+
+const base = new URL('../', import.meta.url);
+const knownProvenance = new Set(['v2fun_video_mocap','v2fun_workbench_animation']);
+const grey = new THREE.Color('#8F8E8A');
+const warm = new THREE.Color('#FFCF8A');
+const cool = new THREE.Color('#6E7A99');
+let loader, draco;
+
+async function boundedFetch(url, timeout, read) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(),timeout);
+  try {
+    const response = await fetch(url,{signal:controller.signal});
+    if (!response.ok) throw new Error(`Asset unavailable (${response.status})`);
+    return await read(response);
+  } finally { clearTimeout(timer); }
+}
+
+export async function loadManifest() {
+  try {
+    const manifest=await boundedFetch(new URL('assets/manifest.json',base),3500,res=>res.json());
+    return manifest && typeof manifest==='object' ? manifest : {};
+  } catch { return {}; }
+}
+
+async function loadGLB(path) {
+  if (typeof path!=='string' || !path) throw new Error('Missing local GLB path');
+  const url=new URL(path,base);
+  if (url.origin!==base.origin || !url.pathname.startsWith(base.pathname)) throw new Error('GLBs must be inside this project');
+  if (!loader) {
+    const localAssets=new THREE.LoadingManager();
+    // Self-contained GLBs can create blob/data URLs. Do not fetch dependencies off-site.
+    localAssets.setURLModifier(path=>{
+      if(path.startsWith('blob:')||path.startsWith('data:'))return path;
+      const dependency=new URL(path,base);
+      if(dependency.origin!==base.origin||!dependency.pathname.startsWith(base.pathname))throw new Error('Nonlocal GLB dependency');
+      return dependency.href;
+    });
+    draco=new DRACOLoader(localAssets).setDecoderPath(new URL('vendor/three/examples/jsm/libs/draco/gltf/',base).href).setWorkerLimit(2);
+    loader=new GLTFLoader(localAssets).setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
+  }
+  const buffer=await boundedFetch(url,6500,res=>res.arrayBuffer());
+  return loader.parseAsync(buffer,new URL('./',url).href);
+}
+
+export async function loadProps(manifest) {
+  const enabled=Array.isArray(manifest.enabledProps) ? manifest.enabledProps : [];
+  const results=await Promise.all(['lantern','pedestal','desk'].map(async key=>{
+    if (!enabled.includes(key)) return [key,null];
+    try { return [key,(await loadGLB(manifest.assets?.[key])).scene]; }
+    catch {return [key,null];}
+  }));
+  return Object.fromEntries(results);
+}
+
+export async function loadRig(manifest) {
+  if (!knownProvenance.has(manifest.provenance)) return useFixture();
+  try {
+    const glb=await loadGLB(manifest.assets?.character);
+    const options=manifest.motion ?? {};
+    const clip=options.clipName
+      ? glb.animations.find(a=>a.name===options.clipName)
+      : [...glb.animations].sort((a,b)=>b.duration-a.duration)[0];
+    if (!clip?.tracks.length) throw new Error('Character has no matching animated clip');
+    const wrist=findWrist(glb.scene,options.handBoneName);
+    if (!wrist) throw new Error('No matching hand in a skin skeleton');
+    return assemble({model:glb.scene,clip,wrist},options,manifest.provenance,manifest.performer);
+  } catch (error) { return useFixture(error.message); }
+}
+
+export function useFixture(fallbackReason='') {
+  return {...assemble(makeFixture(), FIXTURE_MOTION, 'procedural_test_rig', ''),fallbackReason};
+}
+
+function findWrist(root, override) {
+  const bones=new Set();
+  root.traverse(node=>{if(node.isSkinnedMesh) for(const b of node.skeleton.bones) bones.add(b);});
+  if (override) return [...bones].find(b=>b.name===override);
+  const pattern=/(?:righthand|rightwrist|handright|wristright|handr|wristr|rhand|rwrist)\d*$/i;
+  return [...bones].find(b=>pattern.test(b.name.replace(/[^a-z0-9]/gi,'')));
+}
+
+function assemble({model,clip,wrist}, options, source, performer='') {
+  const root=new THREE.Group(), basis=new THREE.Group();
+  root.name='Stage manager'; basis.name='Performer size and grounding';
+  root.add(basis); basis.add(model);
+  basis.rotation.y=Number.isFinite(options.modelYaw)?options.modelYaw:0;
+  root.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(basis,true), size=box.getSize(new THREE.Vector3());
+  if (!Number.isFinite(size.y)||size.y<.001) throw new Error('Cannot measure character height');
+  const scale=1.72/size.y, center=box.getCenter(new THREE.Vector3());
+  basis.scale.setScalar(scale);
+  basis.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);
+  const position=options.actorPosition ?? FIXTURE_MOTION.actorPosition;
+  root.position.set(position[0],0,position[2]);
+  root.rotation.y=Number.isFinite(options.actorYaw)?options.actorYaw:FIXTURE_MOTION.actorYaw;
+  const original=new Map();
+  model.traverse(node=>{
+    if(!node.isMesh)return;
+    node.castShadow=node.receiveShadow=true;
+    if(node.isSkinnedMesh) node.frustumCulled=false;
+    for(const material of [].concat(node.material)) {
+      if (!material.color || original.has(material))continue;
+      if ('envMapIntensity' in material)material.envMapIntensity=.25;
+      original.set(material,{color:material.color.clone(),emissive:material.emissive?.clone()});
+    }
+  });
+  root.updateMatrixWorld(true);
+  const worldScale=wrist.getWorldScale(new THREE.Vector3());
+  const grip=new THREE.Object3D();
+  grip.name='Lantern grip anchor';
+  const offset=Array.isArray(options.lampLocalOffset)?options.lampLocalOffset:[0,0,0];
+  grip.position.set(...offset).divide(worldScale);
+  wrist.add(grip);
+  const mixer=new THREE.AnimationMixer(model);
+  const action=mixer.clipAction(clip);
+  action.setLoop(THREE.LoopOnce,1); action.clampWhenFinished=true; action.play();
+  function pose(time) {
+    action.paused=false; action.enabled=true;
+    mixer.setTime(THREE.MathUtils.clamp(time,0,Math.max(0,clip.duration-.00001)));
+    root.updateWorldMatrix(true,true);
+  }
+  const origin=new THREE.Vector3(), direction=new THREE.Vector3();
+  function sample(time,out=new THREE.Vector3(),finger=null) {
+    pose(time);
+    wrist.getWorldPosition(out);
+    if(finger){
+      wrist.parent.getWorldPosition(origin);
+      direction.copy(out).sub(origin);
+      if (direction.lengthSq()<1e-8) direction.set(0,0,1).applyAxisAngle(THREE.Object3D.DEFAULT_UP,root.rotation.y);
+      finger.copy(out).addScaledVector(direction.normalize(),.06);
+    }
+    return out;
+  }
+  function look(awake=1,miss=0,hit=0) {
+    for(const [material,start] of original){
+      material.color.copy(grey).lerp(start.color,awake);
+      if(material.emissive&&start.emissive){
+        const w=.016*awake+.085*hit,c=.075*miss;
+        material.emissive.setRGB(start.emissive.r+warm.r*w+cool.r*c,start.emissive.g+warm.g*w+cool.g*c,start.emissive.b+warm.b*w+cool.b*c);
+      }
+    }
+  }
+  return {root,model,wrist,grip,clip,options,source,performer:String(performer??''),pose,sample,look};
+}
+
+export function releaseAssetDecoder() { draco?.dispose(); }
