@@ -50,10 +50,12 @@ function sceneTexture(path,material,aspect){
 
 export function buildRoom(scene,props,art={}){
   const room=new THREE.Group();room.name='The Lyric / rehearsal room';scene.add(room);
-  const floor=surface(0xffffff,{map:wood(122,15),roughness:.64});
-  const wallWood=surface(0xb3a499,{map:wood(25,7),roughness:.83});
-  const wallPlaster=surface(0xffffff,{map:plaster(),roughness:.94});
-  const timber=surface(0x483226,{map:wood(8,4),roughness:.87});
+  // Neutralize the amber texture in unlit corners; the tungsten still warms
+  // the same wood and plaster inside the beam. This also works without post FX.
+  const floor=surface(0xc5d2ff,{map:wood(122,15),roughness:.64});
+  const wallWood=surface(0x8499d9,{map:wood(25,7),roughness:.83});
+  const wallPlaster=surface(0xa8c3f0,{map:plaster(),roughness:.94});
+  const timber=surface(0x566187,{map:wood(8,4),roughness:.87});
   const trim=surface(0x5C4534,{roughness:.82});
   const dark=surface(0x272229,{roughness:.72});
   const brass=surface(0x987649,{roughness:.47,metalness:.64,envMapIntensity:.35});

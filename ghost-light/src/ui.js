@@ -4,13 +4,15 @@ export function interfaceFor(rig,actions,propCredit='') {
   const app=$('experience'),caption=$('caption'),controls=$('controls'),marks=$('marks'),go=$('go');
   const cue=$('cue-label'),sound=$('sound'),check=$('stage-check'),note=$('check-note'),ending=$('ending');
   const fixture=rig.source==='procedural_test_rig',captured=rig.source==='v2fun_video_mocap';
-  const source=fixture?'Preview · authored skeleton':captured?'V2Fun · recorded motion':'V2Fun · workbench animation';
+  const library=rig.source==='v2fun_motion_library';
+  const source=fixture?'Preview · authored skeleton':captured?'V2Fun · recorded motion':library?'V2Fun · motion library':'V2Fun · workbench animation';
   $('asset-label').textContent=[source,propCredit].filter(Boolean).join(' / ');
   const movementCredit=fixture?'Preview uses an authored test rig':captured
     ? `${rig.performer?`Performed by ${rig.performer} · `:''}V2Fun video motion capture and rigging`
+    : library?'Two V2Fun Motion Library BVH captures retargeted onto a V2Fun auto-rigged character'
     : 'V2Fun workbench animation and rigging';
   $('credits').textContent=[movementCredit,propCredit,'Built with Three.js'].filter(Boolean).join(' · ');
-  note.textContent=fixture?'Preview wrist path vs. mark · hit radius 15 cm':`${captured?'Recorded':'Animated'} wrist path vs. mark · hit radius 15 cm`;
+  note.textContent=`${fixture?'Preview':captured?'Recorded':library?'Library':'Animated'} wrist path vs. mark · hit radius 15 cm`;
   app.dataset.assetSource=rig.source;
   let checked=false;
   go.addEventListener('click',actions.go);

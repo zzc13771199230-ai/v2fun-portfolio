@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { FIXTURE_MOTION, makeFixture } from './fixture.js';
 
 const base = new URL('../', import.meta.url);
-const knownProvenance = new Set(['v2fun_video_mocap','v2fun_workbench_animation']);
+const knownProvenance = new Set(['v2fun_video_mocap','v2fun_workbench_animation','v2fun_motion_library']);
 const grey = new THREE.Color('#8F8E8A');
 const warm = new THREE.Color('#FFCF8A');
 const cool = new THREE.Color('#6E7A99');
@@ -44,7 +44,7 @@ async function loadGLB(path) {
     draco=new DRACOLoader(localAssets).setDecoderPath(new URL('vendor/three/examples/jsm/libs/draco/gltf/',base).href).setWorkerLimit(2);
     loader=new GLTFLoader(localAssets).setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
   }
-  const buffer=await boundedFetch(url,6500,res=>res.arrayBuffer());
+  const buffer=await boundedFetch(url,15000,res=>res.arrayBuffer());
   return loader.parseAsync(buffer,new URL('./',url).href);
 }
 
@@ -61,16 +61,19 @@ export async function loadProps(manifest) {
 export async function loadRig(manifest) {
   if (!knownProvenance.has(manifest.provenance)) return useFixture();
   try {
-    const glb=await loadGLB(manifest.assets?.character);
-    const options=manifest.motion ?? {};
-    const clip=options.clipName
-      ? glb.animations.find(a=>a.name===options.clipName)
-      : [...glb.animations].sort((a,b)=>b.duration-a.duration)[0];
-    if (!clip?.tracks.length) throw new Error('Character has no matching animated clip');
-    const wrist=findWrist(glb.scene,options.handBoneName);
-    if (!wrist) throw new Error('No matching hand in a skin skeleton');
-    return assemble({model:glb.scene,clip,wrist},options,manifest.provenance,manifest.performer);
+    return rigFromGLB(await loadGLB(manifest.assets?.character),manifest);
   } catch (error) { return useFixture(error.message); }
+}
+
+export function rigFromGLB(glb,manifest){
+  const options=manifest.motion ?? {};
+  const clip=options.clipName
+    ? glb.animations.find(a=>a.name===options.clipName)
+    : [...glb.animations].sort((a,b)=>b.duration-a.duration)[0];
+  if (!clip?.tracks.length) throw new Error('Character has no matching animated clip');
+  const wrist=findWrist(glb.scene,options.handBoneName);
+  if (!wrist) throw new Error('No matching hand in a skin skeleton');
+  return assemble({model:glb.scene,clip,wrist},options,manifest.provenance,manifest.performer);
 }
 
 export function useFixture(fallbackReason='') {
@@ -100,6 +103,7 @@ function assemble({model,clip,wrist}, options, source, performer='') {
   root.position.set(position[0],0,position[2]);
   root.rotation.y=Number.isFinite(options.actorYaw)?options.actorYaw:FIXTURE_MOTION.actorYaw;
   const original=new Map();
+  const awakeUniform={value:0};
   model.traverse(node=>{
     if(!node.isMesh)return;
     node.castShadow=node.receiveShadow=true;
@@ -108,6 +112,16 @@ function assemble({model,clip,wrist}, options, source, performer='') {
       if (!material.color || original.has(material))continue;
       if ('envMapIntensity' in material)material.envMapIntensity=.25;
       original.set(material,{color:material.color.clone(),emissive:material.emissive?.clone()});
+      if(material.isMeshStandardMaterial&&source!=='procedural_test_rig'){
+        const onCompile=material.onBeforeCompile.bind(material);
+        material.onBeforeCompile=(shader,renderer)=>{
+          onCompile(shader,renderer);
+          shader.uniforms.uGhostAwake=awakeUniform;
+          shader.fragmentShader=shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGhostAwake;')
+            .replace('#include <color_fragment>', `#include <color_fragment>\nfloat neutralLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));\nvec3 stoneHue = vec3(1.015, 1.0, 0.946) * mix(neutralLuma, 0.27, 0.28);\ndiffuseColor.rgb = mix(stoneHue, diffuseColor.rgb, uGhostAwake);`);
+        };
+        material.customProgramCacheKey=()=> 'ghost-light-performer-awake-v1';
+      }
     }
   });
   root.updateMatrixWorld(true);
@@ -120,10 +134,20 @@ function assemble({model,clip,wrist}, options, source, performer='') {
   const mixer=new THREE.AnimationMixer(model);
   const action=mixer.clipAction(clip);
   action.setLoop(THREE.LoopOnce,1); action.clampWhenFinished=true; action.play();
-  function pose(time) {
-    action.paused=false; action.enabled=true;
+  function seek(time){
+    action.paused=false;action.enabled=true;
     mixer.setTime(THREE.MathUtils.clamp(time,0,Math.max(0,clip.duration-.00001)));
-    root.updateWorldMatrix(true,true);
+    // Use the SkinnedMesh override, which refreshes the attached bind inverse.
+    root.updateMatrixWorld(true);
+  }
+  const floorTrack=source==='procedural_test_rig'?null:bakeGrounding(root,clip.duration,seek);
+  function pose(time){
+    if(floorTrack){
+      const frame=THREE.MathUtils.clamp(time/clip.duration,0,1)*(floorTrack.length-1);
+      const lo=Math.floor(frame),hi=Math.ceil(frame);
+      root.position.y=THREE.MathUtils.lerp(floorTrack[lo],floorTrack[hi],frame-lo);
+    }
+    seek(time);
   }
   const origin=new THREE.Vector3(), direction=new THREE.Vector3();
   function sample(time,out=new THREE.Vector3(),finger=null) {
@@ -138,8 +162,9 @@ function assemble({model,clip,wrist}, options, source, performer='') {
     return out;
   }
   function look(awake=1,miss=0,hit=0) {
+    awakeUniform.value=awake;
     for(const [material,start] of original){
-      material.color.copy(grey).lerp(start.color,awake);
+      if(source==='procedural_test_rig'||!material.isMeshStandardMaterial)material.color.copy(grey).lerp(start.color,awake);
       if(material.emissive&&start.emissive){
         const w=.016*awake+.085*hit,c=.075*miss;
         material.emissive.setRGB(start.emissive.r+warm.r*w+cool.r*c,start.emissive.g+warm.g*w+cool.g*c,start.emissive.b+warm.b*w+cool.b*c);
@@ -147,6 +172,36 @@ function assemble({model,clip,wrist}, options, source, performer='') {
     }
   }
   return {root,model,wrist,grip,clip,options,source,performer:String(performer??''),pose,sample,look};
+}
+
+// A sampled support-foot correction is a global staging translation, not
+// joint editing. The contact sampler and display use the exact same correction.
+function bakeGrounding(root,duration,seek){
+  const point=new THREE.Vector3(),cells=new Map();
+  root.position.y=0;root.updateMatrixWorld(true);
+  root.traverse(mesh=>{
+    if(!mesh.isSkinnedMesh)return;
+    const positions=mesh.geometry.attributes.position;
+    for(let index=0;index<positions.count;index++){
+      mesh.getVertexPosition(index,point).applyMatrix4(mesh.matrixWorld);
+      if(point.y>.095)continue;
+      const cell=`${Math.floor(point.x/.012)},${Math.floor(point.z/.012)}`;
+      if(!cells.has(cell)||point.y<cells.get(cell).y)cells.set(cell,{mesh,index,y:point.y});
+    }
+  });
+  if(!cells.size)return null;
+  const probes=[...cells.values()],steps=Math.max(2,Math.ceil(duration*60)),track=new Float32Array(steps+1);
+  for(let i=0;i<=steps;i++){
+    seek(i/steps*duration);
+    let lowest=Infinity;
+    for(const {mesh,index} of probes){
+      mesh.getVertexPosition(index,point).applyMatrix4(mesh.matrixWorld);
+      lowest=Math.min(lowest,point.y);
+    }
+    if(!Number.isFinite(lowest)||Math.abs(lowest)>.15)throw new Error('This cut is not a stationary, groundable rehearsal');
+    track[i]=-lowest;
+  }
+  return track;
 }
 
 export function releaseAssetDecoder() { draco?.dispose(); }

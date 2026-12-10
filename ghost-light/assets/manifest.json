@@ -1,5 +1,5 @@
 {
-  "provenance": "procedural_test_rig",
+  "provenance": "v2fun_motion_library",
   "performer": "",
   "propProvenance": "v2fun_ai_3d_modeling",
   "enabledProps": ["lantern", "pedestal", "desk"],
@@ -10,13 +10,13 @@
     "desk": "./models/prompt_desk.glb"
   },
   "motion": {
-    "clipName": "",
-    "handBoneName": "",
-    "cue1Window": [2.45, 3.4],
-    "cue2Window": [7.55, 8.5],
-    "cue1Playback": [0.25, 3.55],
-    "cue2Playback": [5.35, 8.65],
-    "lampLocalOffset": [0, 0, 0],
+    "clipName": "V2Fun_Two_Rehearsal_Reaches",
+    "handBoneName": "RightHand",
+    "cue1Window": [2.35, 2.95],
+    "cue2Window": [7.88, 8.23],
+    "cue1Playback": [0.05, 3.85],
+    "cue2Playback": [6.55, 8.65],
+    "lampLocalOffset": [-0.005, 0.052, 0.003],
     "actorPosition": [-0.55, 0, -0.85],
     "actorYaw": 0.35,
     "modelYaw": 0

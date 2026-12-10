@@ -161,7 +161,12 @@ export function createStage({host,rig,layout,props,art,low=false,reduced=false})
   const room=buildRoom(scene,props,art);
   const glowMap=radial();
   const lamp=makeLantern(scene,props.lantern,room.brass,glowMap);
-  const stand=makeStand(scene,props.pedestal,room,layout.cue1.anchor.wrist.y-lamp.height);
+  rig.pose(layout.cue1.anchor.t);
+  const firstGrip=rig.grip.getWorldPosition(new THREE.Vector3());
+  rig.pose(layout.cue2.anchor.t);
+  const catchGripOffset=rig.grip.getWorldPosition(new THREE.Vector3()).sub(layout.cue2.anchor.wrist);
+  const trayHeight=firstGrip.y-lamp.height;
+  const stand=makeStand(scene,props.pedestal,room,trayHeight);
   const fill=new THREE.HemisphereLight(0x465779,0x1A120C,.66);
   const moon=new THREE.DirectionalLight(0x6F86B8,.92);moon.position.set(-2.8,4.9,1.1);
   const key=new THREE.SpotLight(0xFFD2A1,30,12,.39,.71,2);
@@ -198,7 +203,7 @@ export function createStage({host,rig,layout,props,art,low=false,reduced=false})
   const unlitFrame=new THREE.Color(0x362a26), litFrame=new THREE.Color(0x8a735b);
   const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
   let t=0,doorFrom=0,doorGoal=0,doorTime=0,doorDuration=1,level=0,viewCue=1,flash=0,verdict='',inspect=false,selected=layout.initial;
-  let useToken=false, showGuide=false, rise=0, currentLevel=0, lastLampAt='hand', lampMove=.23;
+  let useToken=false, showGuide=false, rise=0, currentLevel=0, lastLampAt='hand', lampMove=.23, blackout=0;
   stand.position.copy(standDest);
   function resize(){
     const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);
@@ -208,10 +213,15 @@ export function createStage({host,rig,layout,props,art,low=false,reduced=false})
   }
   function choose(mark,{final=false,snap=false}={}){
     selected=mark;
-    if(final){token.visible=true;tokenDest.copy(mark.socket);if(snap)token.position.copy(tokenDest);}
+    if(final){token.visible=true;tokenDest.copy(mark.socket).add(catchGripOffset);if(snap)token.position.copy(tokenDest);}
     else{standDest.copy(mark.floor);if(snap)stand.position.copy(standDest);}
   }
   function setCue(n){viewCue=n;showGuide=false;token.visible=n===2;useToken=n===2;trace();}
+  function recallLamp(){
+    // These are different rehearsal takes. Cut on a brief dip so the prop does
+    // not physically traverse the stand en route to a different starting grip.
+    lastLampAt='hand';lampMove=.23;blackout=.12;
+  }
   function open(n){
     level=n;doorFrom=room.hinge.rotation.y;doorGoal=THREE.MathUtils.degToRad([0,35,105][n]);doorTime=0;
     doorDuration=(n===1?2.50:4.0)*(reduced?.54:1);
@@ -233,7 +243,7 @@ export function createStage({host,rig,layout,props,art,low=false,reduced=false})
   function check(enabled){inspect=enabled;helper.visible=enabled;handPoint.visible=enabled;trace(null);}
   function reset(){
     level=0;currentLevel=0;rise=0;room.hinge.rotation.y=0;room.beyond.visible=false;
-    doorFrom=doorGoal=doorTime=0;flash=0;verdict='';lastLampAt='hand';lampMove=.23;
+    doorFrom=doorGoal=doorTime=0;flash=0;verdict='';lastLampAt='hand';lampMove=.23;blackout=0;
     for(const trail of Object.values(trails)){trail.active.visible=false;trail.memory.visible=false;}
     token.position.set(1.4,.9,1.4);tokenDest.copy(token.position);setCue(1);choose(layout.initial,{snap:true});
   }
@@ -255,13 +265,14 @@ export function createStage({host,rig,layout,props,art,low=false,reduced=false})
     rise=THREE.MathUtils.damp(rise,level>0||lampAt!=='hand'?1:0,lampAt!=='hand'?8:2.8,dt);
     stand.position.lerp(standDest,1-Math.exp(-dt*15));token.position.lerp(tokenDest,1-Math.exp(-dt*12));
     rig.grip.getWorldPosition(hand);
-    if(lampAt==='stand')lampGoal.copy(stand.position).add(lamp.handle).setY(layout.cue1.anchor.wrist.y);
+    if(lampAt==='stand')lampGoal.copy(stand.position).add(lamp.handle).setY(firstGrip.y);
     else if(lampAt==='child')lampGoal.copy(token.position);
     else lampGoal.copy(hand);
     if(lampAt!==lastLampAt){lastLampAt=lampAt;lampFrom.copy(lampPosition);lampMove=0;}
     lampMove=Math.min(.23,lampMove+dt);
     lampPosition.lerpVectors(lampFrom,lampGoal,THREE.MathUtils.smoothstep(lampMove,0,.23));
     lamp.group.position.copy(lampPosition).sub(lamp.handle);
+    lamp.group.visible=blackout<=0;blackout=Math.max(0,blackout-dt);
     for(const material of lamp.emissiveMats)material.emissiveIntensity=.14+rise*1.63;
     lamp.light.intensity=(1.8+rise*8.4)*(1+.023*Math.sin(t*3.3));
     lamp.filament.material.color.set(0xFFF1D6).multiplyScalar(1.2+rise*1.75);
@@ -296,7 +307,6 @@ export function createStage({host,rig,layout,props,art,low=false,reduced=false})
   }
   function render(dt){if(post)post.render(dt);else renderer.render(scene,camera);}
   resize();
-  return {scene,renderer,camera,resize,choose,setCue,open,trace,feedback,check,reset,update,pick,render,
-    get doorAngle(){return room.hinge.rotation.y;},get lampBaseY(){return lamp.group.position.y;},
-    get trayHeight(){return layout.cue1.anchor.wrist.y-lamp.height;}};
+  return {scene,renderer,camera,resize,choose,setCue,recallLamp,open,trace,feedback,check,reset,update,pick,render,trayHeight,
+    get doorAngle(){return room.hinge.rotation.y;},get lampBaseY(){return lamp.group.position.y;}};
 }

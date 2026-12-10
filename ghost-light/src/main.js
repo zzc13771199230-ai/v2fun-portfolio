@@ -83,6 +83,7 @@ function second(){
   cue=layout.cue2;available=layout.finalMarks;selected=available[0];replayCount=0;lampAt='hand';
   stage.setCue(2);stage.choose(selected,{final:true,snap:true});audio.event('second');
   camera.set('handoff');ui.speak('One reach is left.');begin(true);
+  if(cue.play[0]-layout.cue1.play[1]>.20)stage.recallLamp();
 }
 function reset(){
   cue=layout.cue1;available=layout.marks;selected=layout.initial;replay=null;contactAt=null;
