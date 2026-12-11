@@ -201,27 +201,65 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
   const desk=buildDesk(deck,models,{wood,brass,timber},photoArt);
 
   const stageSet=new THREE.Group();stageSet.name='The Lyric main stage';scene.add(stageSet);
-  const florals=surface(0x5a1418,{roughness:.99,side:THREE.DoubleSide,fog:false});
-  for(const s of [-1,1])for(const z of [-6.30,-8.54,-10.87]){
-    const g=new THREE.PlaneGeometry(1.64,4.38,20,4),p=g.attributes.position;
-    for(let i=0;i<p.count;i++)p.setZ(i,Math.sin(p.getX(i)*29)*.102+(Math.abs(p.getX(i))*.13));g.computeVertexNormals();
-    const curtain=new THREE.Mesh(g,florals);curtain.rotation.y=.12*s;curtain.position.set(s*4.04,2.22,z);stageSet.add(curtain);
+  const velvet=surface(0x6e151d,{roughness:.82,metalness:.06,emissive:0x2b070b,emissiveIntensity:.55,side:THREE.DoubleSide,fog:false});
+  const goldTrim=surface(0xd6ad60,{roughness:.34,metalness:.76,emissive:0x4a3412,emissiveIntensity:.35,fog:false});
+  const iron=surface(0x232026,{roughness:.60,metalness:.68,fog:false});
+
+  // Sculpted pleated crimson velvet wing curtains (stage legs) framing left & right edges cleanly
+  for(const s of [-1,1])for(const [idx,z] of [-6.10,-8.65,-11.45,-14.60].entries()){
+    const w=1.78+idx*.12,h=4.75+idx*.18;
+    const g=new THREE.PlaneGeometry(w,h,26,6),p=g.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i);
+      p.setZ(i,Math.sin(x*19+idx)*.115+Math.cos(y*1.2)*.035+(Math.abs(x)*.10));
+    }
+    g.computeVertexNormals();
+    const curtain=new THREE.Mesh(g,velvet);
+    curtain.rotation.y=.18*s;
+    curtain.position.set(s*(4.28+idx*.36),h*.5,z);
+    stageSet.add(curtain);
+    // Subtle gold edge cord along inner hem of each velvet wing curtain
+    const hem=box(stageSet,.032,h,.032,s*(4.28+idx*.36-w*.46),h*.5,z+.05,goldTrim,false);
+    hem.rotation.y=.18*s;
   }
+
+  // Draped crimson velvet overhead stage teasers (valances) with antique gold fringe — center view stays wide open!
+  const setBeams=[];
+  for(const [idx,z] of [-5.85,-9.60,-13.60].entries()){
+    const span=8.8+idx*1.5,y=4.45+idx*.28;
+    const vg=new THREE.PlaneGeometry(span,.86,32,4),vp=vg.attributes.position;
+    for(let i=0;i<vp.count;i++){
+      const x=vp.getX(i),yy=vp.getY(i);
+      vp.setZ(i,Math.sin(x*12+idx)*.075);
+      if(yy<0)vp.setY(i,yy-Math.abs(Math.sin(x*1.1))*.14);
+    }
+    vg.computeVertexNormals();
+    const valance=new THREE.Mesh(vg,velvet);valance.position.set(0,y,z);stageSet.add(valance);
+    box(stageSet,span,.042,.042,0,y-.48,z+.04,goldTrim,false);
+    // Overhead dark-iron theatrical lighting batten + warm Fresnel stage cans with soft feathered lens halos (no hard cone polygons!)
+    box(stageSet,span,.055,.055,0,y-.62,z+.22,iron,false);
+    for(const lx of [-2.6,0,2.6]){
+      const can=new THREE.Mesh(new THREE.CylinderGeometry(.068,.092,.19,14),iron);
+      can.position.set(lx*(1+idx*.15),y-.72,z+.22);can.rotation.x=-.35;stageSet.add(can);
+      const lensHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color:0xffd494,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));
+      lensHalo.position.set(lx*(1+idx*.15),y-.81,z+.18);lensHalo.scale.setScalar(.75+idx*.12);stageSet.add(lensHalo);
+      setBeams.push(lensHalo.material);
+    }
+  }
+
+  // Expansive unobstructed painted twilight-sea theatrical cyclorama backdrop
   const farSky=new THREE.MeshBasicMaterial({map:sky(),color:0x9a9191,fog:false});
-  plane(stageSet,24,14,0,4.95,-34,farSky);localTexture(SKY_URL,farSky.map,map=>{farSky.map.dispose();farSky.map=map;farSky.needsUpdate=true;});
-  const setFrames=[];
-  for(let i=0;i<7;i++){
-    const z=-13.05-i*2.56,h=4.36+i*.16,w=7.31+i*.23;
-    const deep=new THREE.MeshBasicMaterial({fog:false,color:0x443849});
-    for(const s of [-1,1])box(stageSet,.24,h,.18,s*w*.5,h*.5,z,deep,false);
-    box(stageSet,w,.23,.20,0,h,z,deep,false);setFrames.push(deep);
-  }
+  plane(stageSet,24.5,12.8,0,4.25,-22.5,farSky);localTexture(SKY_URL,farSky.map,map=>{farSky.map.dispose();farSky.map=map;farSky.needsUpdate=true;});
+
+  // Realistic antique-brass hooded theatre footlights along front & rear stage apron
   const footlights=[];
   for(const [row,z] of [-5.53,-11.25].entries())for(let i=0;i<12;i++){
     const x=-3.89+i*.71,m=new THREE.MeshBasicMaterial({color:0x554633});
-    point(stageSet,new THREE.SphereGeometry(.065,11,8),m,x,.058,z);
+    const hood=new THREE.Mesh(new THREE.CylinderGeometry(.088,.102,.12,14,1,true,0,Math.PI),brass);
+    hood.rotation.set(0,Math.PI,Math.PI/2);hood.position.set(x,.062,z+.03);stageSet.add(hood);
+    point(stageSet,new THREE.SphereGeometry(.052,12,8),m,x,.058,z);
     const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color:0xffc37a,opacity:0,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
-    halo.position.set(x,.065,z);halo.scale.setScalar(.32);stageSet.add(halo);
+    halo.position.set(x,.072,z);halo.scale.setScalar(.36);stageSet.add(halo);
     footlights.push({m,halo,order:Math.abs(5.5-i)+row*2.7});
   }
   const path=[];
@@ -248,9 +286,11 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
   const hemi=new THREE.HemisphereLight(0x3D507B,0x19171D,.47);
   const moon=new THREE.DirectionalLight(0x6f86b8,.55);moon.position.set(-3.8,4.9,1.3);
   const pools=new THREE.PointLight(0xffb46b,3.1,4.1,2);pools.position.set(4.02,1.49,1.56);
+  const memoryKey=new THREE.SpotLight(0xffe1b2,0,7.5,.58,.78,1.5);
+  memoryKey.position.set(0,2.7,0);memoryKey.target.position.set(0,1.1,0);
   const hearth=!low?new THREE.PointLight(0xedd4a3,2.1,3.5,2):null;
   if(hearth){hearth.position.set(-4.13,1.79,-.60);scene.add(hearth);}
-  scene.add(deskLight,deskLight.target,hemi,moon,pools);
+  scene.add(deskLight,deskLight.target,hemi,moon,pools,memoryKey,memoryKey.target);
   const proxies=STATIONS.map(s=>{
     const proxy=new THREE.Mesh(new THREE.SphereGeometry(.46,10,8),new THREE.MeshBasicMaterial({visible:false}));
     proxy.position.set(...s.pos);proxy.userData.id=s.id;scene.add(proxy);return proxy;
@@ -287,13 +327,23 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     for(const m of blocking.marks){const item=markParts.get(m.id);item.group.visible=showMarks;
       item.material.opacity=m===state.selected?.98:m.kind==='blue'?.72:.41;}
     markParts.get('kid').group.visible=opened>=.99;
+    if(state.memorySpot){
+      memoryKey.position.set(...state.memorySpot.pos);
+      memoryKey.target.position.set(...state.memorySpot.target);
+      memoryKey.intensity=THREE.MathUtils.damp(memoryKey.intensity,13.5,5,dt);
+    }else{
+      memoryKey.intensity=THREE.MathUtils.damp(memoryKey.intensity,0,6,dt);
+    }
     const end=finished?(pastFinal+=dt):0;
     footlights.forEach(({m,halo,order})=>{
       const live=end>.091*order;
       m.color.set(live?0xFFD8A0:0x594735).multiplyScalar(live?1.79:1);halo.material.opacity=live?.56:0;
     });
-    setFrames.forEach((m,i)=>m.color.set(end>(6-i)*.27?0xA38D67:0x4D4149));
-    farSky.color.setScalar(.54+Math.min(.46,end*.18));
+    setBeams.forEach((m,i)=>{
+      const revealGlow=opened>.7?(.32+.08*Math.sin(t*1.1+i)):0;
+      m.opacity=finished?Math.min(.62,revealGlow+end*.14):revealGlow;
+    });
+    farSky.color.setScalar(.62+Math.min(.38,end*.18));
     updateLanterns(t,reduced);dust(reduced?0:t);
     desk.update(t,dt);
     if(film){film.uniforms.opening.value=state.desk?0:Math.min(1,.24+end*.23);film.uniforms.grain.value=state.desk?.034:.024;film.uniforms.clock.value=reduced?0:Math.floor(t*10);bloom.threshold=state.desk?1.04:.84;bloom.strength=state.desk?.18:.29+Math.min(.23,end*.075);}

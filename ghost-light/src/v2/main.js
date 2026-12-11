@@ -45,7 +45,7 @@ let act=0,mode='desk',age=0,t=0,selected=blocking.initial,diaryMode='first',insp
 let memory=[false,false,false],photos=[null,null,null,null],gameState=stationProgress(),game=null,pendingPhoto=null;
 let avatarT=blocking.cue1.play[0],replay=null,playback=null,standReplay=null,waiting=0,outcome='',outcomeAge=0;
 let guide=false,check=false,freeStage=false,nearLast=false,kneelHeld=false,finalAvailable=false,stats=[],gesture=null;
-let lampMode='off',previousLamp='off',lampTravel=1,acrossStageLine=false,collectionShot='',introCount=0,memoryStartT=0;
+let lampMode='off',previousLamp='off',lampTravel=1,acrossStageLine=false,collectionShot='',introCount=0,memoryStartT=0,memorySpotCfg=null;
 let soundEnabled=false,lastCapturePhase='';
 const collisions=()=>{
   const list=[...world.fixed];
@@ -188,20 +188,24 @@ function recover(s){
   memory[s.photo]=true;audio.endRadio();audio.event(s.id==='radio'?'radio':'contact');
   if(game){game.dispose();game=null;}
   ui.dismiss();transition('memory');collectionShot=s.id;
-  // Pull back ~2.6 m into the open hall so the player sees the full gesturing figure clearly.
+  // Crisp 3/4 medium-full hero staging (~2.15 m away) with dedicated warm spotlight so
+  // both the Stage Manager's detailed expression/gesture and the station prop read clearly.
   const cfg=s.id==='mirror'
-    ?{pose:[-4.12,0,-.68],yaw:-1.45,cam:[-1.95,1.46,-1.18]}
+    ?{pose:[-4.12,0,-.72],yaw:-.95,cam:[-2.25,1.44,-1.82],camEnd:[-2.50,1.42,-1.52],spot:[-2.6,2.75,-1.65]}
     :s.id==='radio'
-      ?{pose:[4.10,0,2.08],yaw:-1.65,cam:[1.72,1.46,1.15]}
-      :{pose:[4.32,0,-1.72],yaw:-1.55,cam:[1.82,1.46,-1.42]};
+      ?{pose:[4.06,0,2.04],yaw:-2.15,cam:[2.12,1.42,.88],camEnd:[2.40,1.40,1.10],spot:[2.55,2.75,1.05]}
+      :{pose:[4.26,0,-1.74],yaw:-1.45,cam:[2.22,1.40,-1.28],camEnd:[2.52,1.38,-1.52],spot:[2.55,2.75,-1.15]};
   const cue=memoryClip(s);
   memoryStartT=Math.max(cue.play[0],cue.anchor.t-1.55);
   avatarT=memoryStartT;
   lampMode=s.id==='photo'?'hand':'off';
+  memorySpotCfg={pos:cfg.spot,target:[cfg.pose[0],1.14,cfg.pose[2]],end:cfg.camEnd};
   movePerformer(rig,{base:new THREE.Vector3(...cfg.pose),yaw:cfg.yaw},avatarT);
   rig.poseClip(memoryClipName(s),0,false);
-  shot.move(cfg.cam,[cfg.pose[0],1.06,cfg.pose[2]],camera.aspect<.75?56:48,.85);
-  ui.say(s.id==='radio'?'radioBroadcast':s.id==='photo'?'photoDone':'mirrorDone');
+  shot.move(cfg.cam,[cfg.pose[0],1.12,cfg.pose[2]],camera.aspect<.75?52:44,.82,()=>{
+    if(mode==='memory'&&memorySpotCfg)shot.move(memorySpotCfg.end,[cfg.pose[0],1.10,cfg.pose[2]],camera.aspect<.75?50:42,4.6);
+  });
+  ui.say(s.id==='radio'?'radioAct':s.id==='photo'?'photoAct':'mirrorAct','note');
 }
 function showMemoryPage(s,recovered){
   const body=s.id==='radio'?'radioDone':s.id==='photo'?'photoDone':'mirrorDone';
@@ -214,7 +218,7 @@ function showMemoryPage(s,recovered){
 }
 function leaveInspection(){
   if(!['inspect','memory','memoryPage'].includes(mode))return;
-  ui.dismiss();inspectOff();lampMode='off';
+  ui.dismiss();inspectOff();lampMode='off';memorySpotCfg=null;
   if(memory.every(Boolean)){beginCueOne();return;}
   transition('leaving');
   const pos=[player.position.x,1.60,player.position.z],look=[0,1.06,-2.43];
@@ -449,10 +453,11 @@ function tick(now){
   if(mode==='inspect')game?.tick(dt);
   if(mode==='memory'){
     const clipName=memoryClipName(currentStation);
-    const hasCustom=rig.poseClip(clipName,age,false);
-    if(!hasCustom){const cue=memoryClip(currentStation);avatarT=Math.min(cue.play[1],memoryStartT+age);rig.pose(avatarT);}
-    if(age>=1.55&&!photos[currentStation.photo]&&pendingPhoto===null){pendingPhoto=currentStation.photo;lastCapturePhase=`restored-${currentStation.id}`;}
-    if(age>=3.35)showMemoryPage(currentStation,true);
+    const clipT=age*.78;
+    const hasCustom=rig.poseClip(clipName,clipT,false);
+    if(!hasCustom){const cue=memoryClip(currentStation);avatarT=Math.min(cue.play[1],memoryStartT+clipT);rig.pose(avatarT);}
+    if(age>=2.65&&!photos[currentStation.photo]&&pendingPhoto===null){pendingPhoto=currentStation.photo;lastCapturePhase=`restored-${currentStation.id}`;}
+    if(age>=5.55)showMemoryPage(currentStation,true);
   }
   if(mode==='standby')rig.pose(blocking.cue1.play[0]+.12*(.5+.5*Math.sin(t*1.2)));
   if(mode==='cue1')firstCueTick(dt);
@@ -490,7 +495,7 @@ function tick(now){
   const fadeMiss=outcome==='miss'?Math.max(0,1-outcomeAge/.83):0,fadeHit=outcome==='hit'?Math.max(0,1-outcomeAge/1.1):0;
   const awak=mode==='gather'?THREE.MathUtils.smoothstep(age,.08,2):1;
   rig.look(awak,fadeMiss,fadeHit);
-  sparks.update(t,{visible,check:check&&!stationView&&mode!=='crossing'&&mode!=='final',awake:awak,miss:fadeMiss,hit:fadeHit,dissolve:finale,
+  sparks.update(t,{visible,check:check&&!stationView&&mode!=='crossing'&&mode!=='final',showcase:stationView,awake:awak,miss:fadeMiss,hit:fadeHit,dissolve:finale,
     stream:mode==='crossing'?Math.sin(Math.min(1,age/(reduced?1.45:2.85))*Math.PI):mode==='gather'?1-awak:0,reduced});
   if(mode==='standby')pedestal.position.lerp(standSpot,1-Math.exp(-dt*13));
   lampTick(dt);
@@ -505,7 +510,7 @@ function tick(now){
   ui.updatePins(gameStations,world,player,mode==='walk'||mode==='approach',memory);
   const nearSt=!touch&&mode==='walk'?nearbyStation():null;
   ui.setPrompt(nearSt?nearSt.id:null);
-  world.update(t,dt,{act,selected,memory,inspect:inspecting,desk:['desk','diary','deskObject','epilogue'].includes(mode),opening:mode==='crossing'});
+  world.update(t,dt,{act,selected,memory,inspect:inspecting,desk:['desk','diary','deskObject','epilogue'].includes(mode),opening:mode==='crossing',memorySpot:stationView?memorySpotCfg:null});
   audio.tick();world.render(dt);
   if(pendingPhoto!==null){
     const picture=world.capture(),i=pendingPhoto;pendingPhoto=null;photos[i]=picture;

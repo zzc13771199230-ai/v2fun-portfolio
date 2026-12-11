@@ -30,26 +30,29 @@ export function memoryFigure(scene,rig,glow,low){
   let display='off',frame=0;
   function mode(next){
     if(display===next&&frame)return;
-    display=next;figure.visible=next==='particles';helper.visible=next==='real';
-    sources.forEach(m=>m.visible=next==='real');shells.forEach(m=>m.visible=next==='particles');
+    display=next;
+    figure.visible=next==='particles'||next==='showcase';
+    helper.visible=next==='real';
+    sources.forEach(m=>m.visible=next==='real'||next==='showcase');
+    shells.forEach(m=>m.visible=next==='particles');
   }
-  function update(t,{visible=false,check=false,awake=1,miss=0,hit=0,dissolve=0,stream=0,reduced=false}={}){
-    mode(visible?(check?'real':'particles'):'off');frame++;
+  function update(t,{visible=false,check=false,showcase=false,awake=1,miss=0,hit=0,dissolve=0,stream=0,reduced=false}={}){
+    mode(visible?(check?'real':showcase?'showcase':'particles'):'off');frame++;
     if(!figure.visible)return;
     veil.opacity=(.027+awake*.040+.037*hit)*(1-THREE.MathUtils.smoothstep(dissolve,0,.9))*(1-THREE.MathUtils.smoothstep(stream,.06,.62));
-    material.opacity=1;
+    material.opacity=showcase?.52:1;
     const actorY=rig.root.position.y;
     for(let i=0;i<count;i++){
       const {mesh,index,phase,vel,drift,period}=seeds[i],o=i*3;
       mesh.getVertexPosition(index,p).applyMatrix4(mesh.matrixWorld);
       const age=((t+phase*period*.13)%period),sparking=!reduced&&awake>.33&&age<1.48?age/1.48:0;
       const fade=THREE.MathUtils.smoothstep(dissolve,.031+(p.y-actorY)*.26,.22+(p.y-actorY)*.37);
-      const spread=stream*(.18+drift*.61),wave=reduced?0:.0044*Math.sin(t*3+phase);
+      const spread=stream*(.18+drift*.61)+(showcase?.028:0),wave=reduced?0:.0044*Math.sin(t*3+phase);
       coordinates[o]=p.x+Math.sin(phase)*(.007+spread+fade*.28)+wave;
-      coordinates[o+1]=p.y+sparking*.26+fade*(.24+vel*1.86)+spread*.12;
+      coordinates[o+1]=p.y+sparking*(showcase?.38:.26)+fade*(.24+vel*1.86)+spread*.12;
       coordinates[o+2]=p.z+Math.cos(phase)*(.009+spread)-fade*(.4+vel*1.3)-stream*(1-vel)*1.0;
       const flicker=reduced?.8:.61+.39*Math.sin(t*(2.3+vel*4.8)+phase)**2;
-      const a=(.22+awake*.76+hit*.51)*flicker*(1-.40*sparking)*(1-fade)*1.25;
+      const a=(.22+awake*.76+hit*.51)*flicker*(1-.40*sparking)*(1-fade)*(showcase?.72:1.25);
       colors[o]=a*(1-miss*.70);colors[o+1]=a*(.66+drift*.22)*(1-miss*.36);colors[o+2]=a*(.24+drift*.42+miss*.36);
     }
     g.attributes.position.needsUpdate=g.attributes.color.needsUpdate=true;
