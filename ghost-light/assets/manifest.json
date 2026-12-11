@@ -2,7 +2,7 @@
   "provenance": "v2fun_motion_library",
   "performer": "",
   "propProvenance": "v2fun_ai_3d_modeling",
-  "enabledProps": ["lantern", "pedestal", "desk", "radio", "mirror", "chair", "trunk", "turntable", "clock"],
+  "enabledProps": ["lantern", "pedestal", "desk", "radio", "mirror", "chair", "trunk", "turntable", "clock", "glasses", "mug"],
   "actorAct2": {"position": [-0.55, 0, -2.75], "yaw": 0.35},
   "actorAct3": {"position": [0, 0, -8.6], "yaw": 0},
   "language": "en",
@@ -16,7 +16,9 @@
     "chair": "./models/velvet_chair.glb",
     "trunk": "./models/prop_trunk.glb",
     "turntable": "./models/turntable.glb",
-    "clock": "./models/brass_clock.glb"
+    "clock": "./models/brass_clock.glb",
+    "glasses": "./models/reading_glasses.glb",
+    "mug": "./models/ceramic_mug.glb"
   },
   "motion": {
     "clipName": "V2Fun_Two_Rehearsal_Reaches",

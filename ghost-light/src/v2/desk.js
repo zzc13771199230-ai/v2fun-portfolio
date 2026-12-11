@@ -29,7 +29,7 @@ function pageTexture(section,mode,lang){
     if(!section){
       const title=mode==='last'?(lang==='zh'?'灯交给你了':'Now the light'):mode==='open'?(lang==='zh'?'最后一夜':'The Last Night'):'Ghost Light';
       ctx.fillText(title,35,193,447);
-      ctx.font='38px Georgia, KaiTi';ctx.fillText(mode==='last'?'is yours.':'幽灵灯',42,262);
+      ctx.font='38px Georgia, KaiTi';ctx.fillText(mode==='last'?(lang==='zh'?'请接好。':'is yours.'):'幽灵灯',42,262);
     }else{
       ctx.font='italic bold 35px Georgia, KaiTi';
       const lines=lang==='zh'?['今晚，最后一次喊 cue。','明天墙就要拆了。','把灯留给那个孩子。']:['Forty-seven years of cues.','Tomorrow they tear it down.','Leave the light for the kid.'];
@@ -88,36 +88,55 @@ export function buildDesk(parent,models,mats,photoMap){
   const bookRefs=[];
   for(const [side,x] of [-.173,.053].entries())bookRefs.push(paper(group,.226,.314,x,.787,.096,-.105,pageTexture(side,'first','en'),0xDAC7A8));
   const plan=paper(group,.37,.268,.364,.77,-.066,-.165,planTexture());
-  const cup=add(new THREE.Mesh(new THREE.CylinderGeometry(.039,.032,.074,18,1,true),clay),.712,.80,.015);
-  const rim=add(new THREE.Mesh(new THREE.TorusGeometry(.039,.003,6,24),warm),.712,.838,.015);rim.rotation.x=Math.PI/2;
-  add(new THREE.Mesh(new THREE.TorusGeometry(.021,.004,7,18),clay),.751,.802,.016);
+  const mugModel=models.mug?fitModel(models.mug,{height:.088,width:.112,depth:.090}):null;
+  if(mugModel){mugModel.position.set(.712,.76,.015);mugModel.rotation.y=-.45;group.add(mugModel);}
+  else{
+    add(new THREE.Mesh(new THREE.CylinderGeometry(.039,.033,.076,20),clay),.712,.798,.015);
+    const rim=add(new THREE.Mesh(new THREE.TorusGeometry(.039,.0028,8,24),warm),.712,.836,.015);rim.rotation.x=Math.PI/2;
+    const ear=add(new THREE.Mesh(new THREE.TorusGeometry(.019,.0036,8,18,Math.PI),clay),.751,.800,.015);ear.rotation.z=-Math.PI/2;
+  }
   const pen=add(new THREE.Mesh(new THREE.CylinderGeometry(.005,.004,.155,10),surface(0x262223,{roughness:.39})),.29,.775,.175);pen.rotation.set(Math.PI/2,0,.56);
-  const spectacles=surface(0x634a32,{roughness:.45,metalness:.55});
-  for(const x of [-.406,-.338]){const frame=add(new THREE.Mesh(new THREE.TorusGeometry(.026,.002,6,24),spectacles),x,.777,-.131);frame.rotation.x=-Math.PI/2;}
-  box(group,.019,.004,.004,-.372,.777,-.131,spectacles,false);
+  const glassesModel=models.glasses?fitWidth(models.glasses,.148,.055,.142):null;
+  if(glassesModel){glassesModel.position.set(-.372,.766,-.131);glassesModel.rotation.y=.24;group.add(glassesModel);}
+  else{
+    const spectacles=surface(0x7c5e3c,{roughness:.36,metalness:.72});
+    for(const x of [-.406,-.338]){const frame=add(new THREE.Mesh(new THREE.TorusGeometry(.025,.0022,8,24),spectacles),x,.777,-.131);frame.rotation.x=-Math.PI/2;}
+    box(group,.019,.003,.003,-.372,.777,-.131,spectacles,false);
+  }
   const frame=box(group,.12,.16,.018,-.63,.836,.195,timber);
   frame.rotation.x=-.22;
   const photo=new THREE.Mesh(new THREE.PlaneGeometry(.100,.138),surface(0xffffff,{map:photoMap??photograph(),emissive:0x877257,emissiveIntensity:.035}));
   photo.position.z=.010;frame.add(photo);
 
-  const record=fitWidth(models.turntable,.45,.15,.34);
+  const record=fitWidth(models.turntable,.46,.16,.35);
+  let disk=null,needle=null;
   if(record){record.position.set(.475,.76,-.302);group.add(record);}
-  else box(group,.40,.044,.27,.475,.78,-.302,wood);
-  const disk=add(new THREE.Mesh(new THREE.CylinderGeometry(.092,.092,.006,44),surface(0x252228,{roughness:.44})),.422,.818+(record?.scale?.y??0)*.075,-.30);
-  const recordLabel=new THREE.Mesh(new THREE.CircleGeometry(.031,20),surface(0x927a55));recordLabel.rotation.x=-Math.PI/2;recordLabel.position.y=.0032;disk.add(recordLabel);
-  const needle=new THREE.Group();needle.position.set(.59,.834,-.38);group.add(needle);
-  box(needle,.022,.012,.12,0,0,.052,warm,false);
-  const clock=fitModel(models.clock??new THREE.Group(),{height:.147,width:.171,depth:.105});
-  if(clock){clock.position.set(-.305,.76,-.316);group.add(clock);}
-  else add(new THREE.Mesh(new THREE.SphereGeometry(.062,20,14),brass),-.305,.834,-.316);
-  const dialTex=paint(256,256,(ctx,w,h)=>{
-    ctx.fillStyle='#D5BA90';ctx.beginPath();ctx.arc(w/2,h/2,122,0,6.3);ctx.fill();
-    ctx.fillStyle='#382A21';ctx.font='18px Georgia';ctx.textAlign='center';ctx.textBaseline='middle';
-    for(let i=1;i<=12;i++)ctx.fillText(String(i),128+Math.sin(i/12*6.283)*90,128-Math.cos(i/12*6.283)*90);
-  });
-  const dial=add(new THREE.Mesh(new THREE.CircleGeometry(.052,36),surface(0xe6d0a1,{map:dialTex,roughness:.74,transparent:true})), -.305,.835,-.258);
-  const clockHands=[.027,.041].map((l,i)=>{const pivot=new THREE.Group();pivot.position.z=.0015+i*.0009;
-    box(pivot,.0036-i*.001,l,.002,0,l*.49,0,surface(0x403329),false);dial.add(pivot);return pivot;});
+  else{
+    box(group,.40,.044,.27,.475,.78,-.302,wood);
+    disk=add(new THREE.Mesh(new THREE.CylinderGeometry(.092,.092,.006,44),surface(0x252228,{roughness:.44})),.422,.818,-.30);
+    const recordLabel=new THREE.Mesh(new THREE.CircleGeometry(.031,20),surface(0x927a55));recordLabel.rotation.x=-Math.PI/2;recordLabel.position.y=.0032;disk.add(recordLabel);
+    needle=new THREE.Group();needle.position.set(.59,.834,-.38);group.add(needle);
+    box(needle,.022,.012,.12,0,0,.052,warm,false);
+  }
+  const clockPivot=new THREE.Group();clockPivot.position.set(-.305,.76,-.316);group.add(clockPivot);
+  const clock=models.clock?fitModel(models.clock,{height:.155,width:.175,depth:.112}):null;
+  let clockHands=[];
+  if(clock){
+    // Tilt the real V2Fun PBR brass clock slightly back so its authentic Roman-numeral dial
+    // faces the desk camera cleanly with zero intersecting procedural pancake mesh.
+    clock.rotation.x=-.32;
+    clockPivot.add(clock);
+  }else{
+    add(new THREE.Mesh(new THREE.SphereGeometry(.062,20,14),brass),-.305,.834,-.316);
+    const dialTex=paint(256,256,(ctx,w,h)=>{
+      ctx.fillStyle='#D5BA90';ctx.beginPath();ctx.arc(w/2,h/2,122,0,6.3);ctx.fill();
+      ctx.fillStyle='#382A21';ctx.font='18px Georgia';ctx.textAlign='center';ctx.textBaseline='middle';
+      for(let i=1;i<=12;i++)ctx.fillText(String(i),128+Math.sin(i/12*6.283)*90,128-Math.cos(i/12*6.283)*90);
+    });
+    const dial=add(new THREE.Mesh(new THREE.CircleGeometry(.052,36),surface(0xe6d0a1,{map:dialTex,roughness:.74,transparent:true})), -.305,.835,-.258);
+    clockHands=[.027,.041].map((l,i)=>{const pivot=new THREE.Group();pivot.position.z=.0015+i*.0009;
+      box(pivot,.0036-i*.001,l,.002,0,l*.49,0,surface(0x403329),false);dial.add(pivot);return pivot;});
+  }
   const photos=Array.from({length:4},(_,i)=>{
     const x=.50+(.044*i),z=.165+(.028*i),ref=paper(group,.100,.125,x,.775+i*.0016,z,(-.27+.18*i),null,0xebe0ca);
     const picture=paper(ref.holder,.082,.086,0,.0014,-.008,0,null,0xb9b3a5);
@@ -145,10 +164,13 @@ export function buildDesk(parent,models,mats,photoMap){
   }
   function finish(on){ending=on;endingAge=0;}
   function update(t,dt){
-    if(ending){endingAge+=dt;disk.rotation.y+=dt*.95;}
-    needle.rotation.y=THREE.MathUtils.damp(needle.rotation.y,ending?-.64:.41,3,dt);
+    if(ending){endingAge+=dt;if(disk)disk.rotation.y+=dt*.95;}
+    if(needle)needle.rotation.y=THREE.MathUtils.damp(needle.rotation.y,ending?-.64:.41,3,dt);
     const minuteEase=THREE.MathUtils.smoothstep(endingAge,.30,1.25);
-    clockHands[0].rotation.z=.0085*(1-minuteEase);clockHands[1].rotation.z=Math.PI/30*(1-minuteEase);
+    if(clockHands.length===2){clockHands[0].rotation.z=.0085*(1-minuteEase);clockHands[1].rotation.z=Math.PI/30*(1-minuteEase);}
+    // Gentle midnight chime vibration on the brass twin-bell clock when 12:00 strikes
+    const ring=ending&&endingAge>1.1&&endingAge<2.6?Math.sin(endingAge*46)*.038*(1-(endingAge-1.1)/1.5):0;
+    clockPivot.rotation.z=ring;
     const k=1-Math.exp(-dt*3.7);
     plan.holder.position.z=THREE.MathUtils.lerp(plan.holder.position.z,ending?-.114:-.066,k);
     pen.position.x=THREE.MathUtils.lerp(pen.position.x,ending?-.47:.29,k);

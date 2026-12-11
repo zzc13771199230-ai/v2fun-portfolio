@@ -44,13 +44,21 @@ async function loadGLB(path) {
     draco=new DRACOLoader(localAssets).setDecoderPath(new URL('vendor/three/examples/jsm/libs/draco/gltf/',base).href).setWorkerLimit(2);
     loader=new GLTFLoader(localAssets).setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
   }
-  const buffer=await boundedFetch(url,15000,res=>res.arrayBuffer());
+  let buffer;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      buffer = await boundedFetch(url, 45000, res => res.arrayBuffer());
+      break;
+    } catch (err) {
+      if (attempt === 1) throw err;
+    }
+  }
   return loader.parseAsync(buffer,new URL('./',url).href);
 }
 
 export async function loadProps(manifest) {
   const enabled=Array.isArray(manifest.enabledProps) ? manifest.enabledProps : [];
-  const keys=['lantern','pedestal','desk','radio','mirror','chair','trunk','turntable','clock'];
+  const keys=['lantern','pedestal','desk','radio','mirror','chair','trunk','turntable','clock','glasses','mug'];
   const results=await Promise.all(keys.map(async key=>{
     if (!enabled.includes(key)) return [key,null];
     try { return [key,(await loadGLB(manifest.assets?.[key])).scene]; }
@@ -74,7 +82,7 @@ export function rigFromGLB(glb,manifest){
   if (!clip?.tracks.length) throw new Error('Character has no matching animated clip');
   const wrist=findWrist(glb.scene,options.handBoneName);
   if (!wrist) throw new Error('No matching hand in a skin skeleton');
-  return assemble({model:glb.scene,clip,wrist},options,manifest.provenance,manifest.performer);
+  return assemble({model:glb.scene,clip,extraClips:glb.animations.filter(a=>a!==clip&&a.tracks?.length),wrist},options,manifest.provenance,manifest.performer);
 }
 
 export function useFixture(fallbackReason='') {
@@ -89,7 +97,7 @@ function findWrist(root, override) {
   return [...bones].find(b=>pattern.test(b.name.replace(/[^a-z0-9]/gi,'')));
 }
 
-function assemble({model,clip,wrist}, options, source, performer='') {
+function assemble({model,clip,extraClips=[],wrist}, options, source, performer='') {
   const root=new THREE.Group(), basis=new THREE.Group();
   root.name='Stage manager'; basis.name='Performer size and grounding';
   root.add(basis); basis.add(model);
@@ -135,13 +143,37 @@ function assemble({model,clip,wrist}, options, source, performer='') {
   const mixer=new THREE.AnimationMixer(model);
   const action=mixer.clipAction(clip);
   action.setLoop(THREE.LoopOnce,1); action.clampWhenFinished=true; action.play();
+  let activeAction=action;
+  const extraActions=new Map();
+  for(const c of extraClips){
+    const a=mixer.clipAction(c);a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;
+    extraActions.set(c.name,{clip:c,action:a,floorTrack:null});
+  }
+  function useAction(targetAction){
+    if(activeAction===targetAction)return;
+    activeAction.stop();activeAction.enabled=false;
+    activeAction=targetAction;activeAction.enabled=true;activeAction.play();
+  }
   function seek(time){
+    useAction(action);
     action.paused=false;action.enabled=true;
     mixer.setTime(THREE.MathUtils.clamp(time,0,Math.max(0,clip.duration-.00001)));
     // Use the SkinnedMesh override, which refreshes the attached bind inverse.
     root.updateMatrixWorld(true);
   }
   const floorTrack=source==='procedural_test_rig'?null:bakeGrounding(root,clip.duration,seek);
+  // Pre-bake gentle grounding for extra V2Fun clips so feet stay planted in every action.
+  for(const entry of extraActions.values()){
+    if(source==='procedural_test_rig')continue;
+    try{
+      entry.floorTrack=bakeGrounding(root,entry.clip.duration,tm=>{
+        useAction(entry.action);entry.action.paused=false;entry.action.enabled=true;
+        mixer.setTime(THREE.MathUtils.clamp(tm,0,Math.max(0,entry.clip.duration-.00001)));
+        root.updateMatrixWorld(true);
+      },true);
+    }catch{entry.floorTrack=null;}
+  }
+  useAction(action);
   function pose(time){
     if(floorTrack){
       const frame=THREE.MathUtils.clamp(time/clip.duration,0,1)*(floorTrack.length-1);
@@ -150,6 +182,23 @@ function assemble({model,clip,wrist}, options, source, performer='') {
     }
     seek(time);
   }
+  function poseClip(name,time,loop=false){
+    const entry=extraActions.get(name);
+    if(!entry){pose(time);return false;}
+    const dur=Math.max(.05,entry.clip.duration);
+    const localT=loop?(time%dur+dur)%dur:THREE.MathUtils.clamp(time,0,Math.max(0,dur-.00001));
+    useAction(entry.action);
+    if(entry.floorTrack){
+      const frame=THREE.MathUtils.clamp(localT/dur,0,1)*(entry.floorTrack.length-1);
+      const lo=Math.floor(frame),hi=Math.ceil(frame);
+      root.position.y=THREE.MathUtils.lerp(entry.floorTrack[lo],entry.floorTrack[hi],frame-lo);
+    }else root.position.y=0;
+    entry.action.paused=false;entry.action.enabled=true;
+    mixer.setTime(localT);
+    root.updateMatrixWorld(true);
+    return true;
+  }
+  function clipDuration(name){return extraActions.get(name)?.clip.duration??clip.duration;}
   const origin=new THREE.Vector3(), direction=new THREE.Vector3();
   function sample(time,out=new THREE.Vector3(),finger=null) {
     pose(time);
@@ -172,12 +221,12 @@ function assemble({model,clip,wrist}, options, source, performer='') {
       }
     }
   }
-  return {root,model,wrist,grip,clip,options,source,performer:String(performer??''),pose,sample,look};
+  return {root,model,wrist,grip,clip,clips:[clip.name,...extraActions.keys()],options,source,performer:String(performer??''),pose,poseClip,clipDuration,sample,look};
 }
 
 // A sampled support-foot correction is a global staging translation, not
 // joint editing. The contact sampler and display use the exact same correction.
-function bakeGrounding(root,duration,seek){
+function bakeGrounding(root,duration,seek,soft=false){
   const point=new THREE.Vector3(),cells=new Map();
   root.position.y=0;root.updateMatrixWorld(true);
   root.traverse(mesh=>{
@@ -199,8 +248,8 @@ function bakeGrounding(root,duration,seek){
       mesh.getVertexPosition(index,point).applyMatrix4(mesh.matrixWorld);
       lowest=Math.min(lowest,point.y);
     }
-    if(!Number.isFinite(lowest)||Math.abs(lowest)>.15)throw new Error('This cut is not a stationary, groundable rehearsal');
-    track[i]=-lowest;
+    if(!Number.isFinite(lowest)||(!soft&&Math.abs(lowest)>.15))throw new Error('This cut is not a stationary, groundable rehearsal');
+    track[i]=soft?THREE.MathUtils.clamp(-lowest,-.22,.22):-lowest;
   }
   return track;
 }

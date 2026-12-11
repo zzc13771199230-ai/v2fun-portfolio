@@ -9,7 +9,7 @@ export function inSet(x,z,open){
 export function createWalker({obstacles,gate,stepSound}){
   const position=new THREE.Vector3(-3,0,2.40),velocity=new THREE.Vector2();
   const forward=new THREE.Vector3(), target=new THREE.Vector3();
-  const keys=new Set();let yaw=0,pitch=0,eye=1.60,route=[],onArrive=null,walked=0;
+  const keys=new Set();let yaw=0,pitch=0,targetYaw=0,targetPitch=0,eye=1.60,route=[],onArrive=null,walked=0;
   function can(x,z){
     return inSet(x,z,gate())&&!obstacles().some(o=>{
       const d=o.radius+radius;
@@ -67,15 +67,24 @@ export function createWalker({obstacles,gate,stepSound}){
   }
   function lookAt(x,y,z){
     const dx=x-position.x,dz=z-position.z;
-    yaw=Math.atan2(dx,-dz);pitch=Math.atan2(y-eye,Math.max(.001,Math.hypot(dx,dz)));
+    yaw=targetYaw=Math.atan2(dx,-dz);
+    pitch=targetPitch=THREE.MathUtils.clamp(Math.atan2(y-eye,Math.max(.001,Math.hypot(dx,dz))),-.68,.72);
   }
   function settleLook(x,y,z,dt){
     const dx=x-position.x,dz=z-position.z,want=Math.atan2(dx,-dz);
-    yaw+=Math.atan2(Math.sin(want-yaw),Math.cos(want-yaw))*(1-Math.exp(-dt*4.8));
-    pitch=THREE.MathUtils.damp(pitch,Math.atan2(y-eye,Math.max(.001,Math.hypot(dx,dz))),4.8,dt);
+    const step=Math.atan2(Math.sin(want-targetYaw),Math.cos(want-targetYaw))*(1-Math.exp(-dt*4.2));
+    targetYaw+=step;yaw+=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw))*(1-Math.exp(-dt*10));
+    targetPitch=THREE.MathUtils.clamp(THREE.MathUtils.damp(targetPitch,Math.atan2(y-eye,Math.max(.001,Math.hypot(dx,dz))),4.2,dt),-.68,.72);
+    pitch=THREE.MathUtils.damp(pitch,targetPitch,10,dt);
   }
-  function drag(dx,dy){
-    yaw-=dx*.0041;pitch=THREE.MathUtils.clamp(pitch-dy*.0031,-1.10,1.03);
+  function drag(dx,dy,touchPan=false){
+    // Calm, consistent axes: desktop mouse looks directly (right->right, up->up);
+    // touchscreen swipes pan naturally.
+    const sx=touchPan?-.0020:.00155,sy=touchPan?.00145:-.00120;
+    targetYaw+=dx*sx;
+    targetPitch=THREE.MathUtils.clamp(targetPitch+dy*sy,-.65,.70);
+    yaw+=dx*sx*.45;
+    pitch=THREE.MathUtils.clamp(pitch+dy*sy*.45,-.65,.70);
   }
   function set(px,pz,aim){
     stop();keys.clear();position.set(px,0,pz);eye=1.60;
@@ -99,13 +108,16 @@ export function createWalker({obstacles,gate,stepSound}){
         [tx,tz]=route[0];
       }
       x=tx-position.x;z=tz-position.z;auto=true;
-      const want=Math.atan2(x,-z),diff=Math.atan2(Math.sin(want-yaw),Math.cos(want-yaw));
-      yaw+=diff*(1-Math.exp(-dt*3.4));pitch=THREE.MathUtils.damp(pitch,-.03,3,dt);
+      const want=Math.atan2(x,-z),diff=Math.atan2(Math.sin(want-targetYaw),Math.cos(want-targetYaw));
+      targetYaw+=diff*(1-Math.exp(-dt*2.4));targetPitch=THREE.MathUtils.damp(targetPitch,-.03,2.5,dt);
     }
-    const len=Math.hypot(x,z),speed=kneelTo!==null?.86:1.69;
+    const angDiff=Math.atan2(Math.sin(targetYaw-yaw),Math.cos(targetYaw-yaw));
+    yaw+=angDiff*(1-Math.exp(-dt*14));
+    pitch=THREE.MathUtils.damp(pitch,targetPitch,14,dt);
+    const len=Math.hypot(x,z),speed=kneelTo!==null?.86:1.56;
     if(len>1e-5){const scale=Math.min(speed/len,auto ? 1/Math.max(dt,.075) : Infinity);x*=scale;z*=scale;}
     else{x=0;z=0;}
-    velocity.x=THREE.MathUtils.damp(velocity.x,x,11,dt);velocity.y=THREE.MathUtils.damp(velocity.y,z,11,dt);
+    velocity.x=THREE.MathUtils.damp(velocity.x,x,8.5,dt);velocity.y=THREE.MathUtils.damp(velocity.y,z,8.5,dt);
     const oldX=position.x,oldZ=position.z;
     const subdivisions=Math.max(1,Math.ceil(dt*velocity.length()/.075));
     for(let i=0;i<subdivisions;i++){

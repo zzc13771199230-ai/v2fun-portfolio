@@ -8,9 +8,11 @@
 <main id="experience" data-phase="loading" data-act="0">
   <div id="stage" aria-label="Interactive Lyric Theatre"></div><div class="vignette" aria-hidden="true"></div><div id="fade" aria-hidden="true"></div>
   <header class="mast">
-    <div><p class="eyebrow" data-i="kicker">The Lyric Theatre / Final Cue</p><h1 data-i="title">Ghost Light</h1><p class="subtitle" data-i="subtitle">The Last Rehearsal</p></div>
-    <nav aria-label="Display options"><button id="language" type="button" aria-label="Change language">EN | 中文</button><button id="sound" type="button" aria-pressed="false" data-i="soundOff">Sound off</button><button id="stage-check" type="button" aria-pressed="false" data-i="check">Stage check</button></nav>
+    <div><p class="eyebrow" data-i="kicker">The Lyric Theatre / Final Cue</p><h1 data-i="title">Ghost Light</h1><p class="subtitle" data-i="subtitle">The Last Rehearsal</p><p id="objective" class="objective" hidden></p></div>
+    <nav aria-label="Display options"><button id="language" type="button" aria-label="Change language">EN | 中文</button><button id="sound" type="button" aria-pressed="false" data-i="soundOff">Sound off</button><button id="stage-check" type="button" aria-pressed="false" data-i="check">Stage check</button><button id="guide" type="button" data-i="guide">Guide</button></nav>
   </header>
+  <div id="reticle" class="reticle" aria-hidden="true" hidden></div>
+  <p id="interact-prompt" class="interact-prompt" hidden></p>
   <div id="pins" aria-label="Nearby memory stations"></div>
   <p id="caption" class="caption" role="status" aria-live="polite"></p>
   <div id="stage-check-note" class="evidence" hidden></div>

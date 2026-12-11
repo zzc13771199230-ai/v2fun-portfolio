@@ -4,7 +4,8 @@ const $=q=>document.getElementById(q);
 export function theatreHUD({locale='en',source,propCredit,callbacks}){
   const app=$('experience'),controls=$('controls'),caption=$('caption'),album=$('album'),credits=$('credits');
   const pins=$('pins'),note=$('stage-check-note'),panel=$('panel'),kneel=$('kneel'),close=$('panel-close'),help=$('help');
-  let rail=[],railName='',currentPanel=null,currentCaption=['',''],lang=locale==='zh'?'zh':'en',check=false,soundOn=false,helpKey='';
+  const objective=$('objective'),reticle=$('reticle'),prompt=$('interact-prompt');
+  let rail=[],railName='',currentPanel=null,currentCaption=['',''],lang=locale==='zh'?'zh':'en',check=false,soundOn=false,helpKey='',objKey='',promptInfo=null;
   const t=(id)=>phrase(id,lang);
   const photos=Array.from({length:4},(_,i)=>{
     const slot=document.createElement('figure');slot.className='unseen';slot.style.setProperty('--tilt',`${[-7,4,-3,7][i]}deg`);
@@ -43,6 +44,7 @@ export function theatreHUD({locale='en',source,propCredit,callbacks}){
     $('panel-body').className=klass??'';$('panel-detail').textContent=detail?t(detail):'';
     $('panel-detail').classList.toggle('broadcast',detail==='radioBroadcast');
     $('panel-kicker').textContent=tag?t(tag):t('kicker');$('panel-actions').replaceChildren(...(actions??[]).map(button));
+    if(currentPanel.renderTool)$('panel-tool').replaceChildren(currentPanel.renderTool(t));
   }
   function show(data){
     currentPanel=data;panel.dataset.station=data.station??'';panel.hidden=false;app.dataset.panel='open';
@@ -50,6 +52,12 @@ export function theatreHUD({locale='en',source,propCredit,callbacks}){
   }
   function dismiss(){currentPanel=null;panel.hidden=true;panel.dataset.station='';app.dataset.panel='';$('panel-tool').replaceChildren();}
   function setSound(on){soundOn=on;$('sound').textContent=t(on?'soundOn':'soundOff');$('sound').setAttribute('aria-pressed',String(on));}
+  function setObjective(key){objKey=key;objective.hidden=!key;objective.textContent=key?t(key):'';}
+  function setPrompt(info){
+    promptInfo=info;
+    prompt.hidden=!info;
+    if(info)prompt.textContent=`${t('pressE')}${t(info)}`;
+  }
   function language(next){
     lang=next==='zh'?'zh':'en';document.documentElement.lang=lang;
     try{localStorage.setItem('ghost-light-language',lang);}catch{}
@@ -61,12 +69,15 @@ export function theatreHUD({locale='en',source,propCredit,callbacks}){
     setSound(soundOn);caption.textContent=currentCaption[0]?t(currentCaption[0]):'';
     $('credit-motion').textContent=t(sourceKey(source));$('credit-models').textContent=propCredit?t('propSource'):'';
     help.textContent=helpKey?t(helpKey):'';
+    objective.textContent=objKey?t(objKey):'';
+    if(promptInfo)prompt.textContent=`${t('pressE')}${t(promptInfo)}`;
     renderRail();labelPanel();callbacks.language(lang);
   }
   const switchLanguage=()=>language(lang==='zh'?'en':'zh');
   $('language').addEventListener('click',switchLanguage);
   $('panel-language').addEventListener('click',switchLanguage);
   $('sound').addEventListener('click',()=>setSound(callbacks.sound()));
+  $('guide').addEventListener('click',()=>callbacks.guide?.());
   $('stage-check').addEventListener('click',()=>{
     check=!check;$('stage-check').setAttribute('aria-pressed',String(check));note.hidden=!check;callbacks.check(check);
   });
@@ -92,10 +103,11 @@ export function theatreHUD({locale='en',source,propCredit,callbacks}){
   }
   language(lang);
   app.dataset.assetSource=source;
-  return {phase,say,show,dismiss,updatePins,picture,button,setSound,t,get locale(){return lang;},get checked(){return check;},
+  return {phase,say,show,dismiss,updatePins,picture,button,setSound,setObjective,setPrompt,t,get locale(){return lang;},get checked(){return check;},
     setRail(name,items){railName=name;rail=items;renderRail();},
     setSelected(id){for(const b of controls.querySelectorAll('button[data-mark-kind]'))b.setAttribute('aria-pressed',String(b.dataset.action===id));},
     help(key){helpKey=key;help.hidden=!key;help.textContent=key?t(key):'';},
+    reticle(show){reticle.hidden=!show;},
     showAlbum(show){album.hidden=!show;},showCredits(show){credits.hidden=!show;},
     kneel(show,held){kneel.hidden=!show;app.dataset.kneel=show?'visible':'';kneel.setAttribute('aria-pressed',String(held));},
     showEvidence(show){note.hidden=!check||!show;},
