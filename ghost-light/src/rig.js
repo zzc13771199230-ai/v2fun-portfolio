@@ -56,22 +56,24 @@ async function loadGLB(path) {
   return loader.parseAsync(buffer,new URL('./',url).href);
 }
 
-export async function loadProps(manifest) {
+export async function loadProps(manifest, onStep) {
   const enabled=Array.isArray(manifest.enabledProps) ? manifest.enabledProps : [];
   const keys=['lantern','pedestal','desk','radio','mirror','chair','trunk','turntable','clock','glasses','mug'];
   const results=await Promise.all(keys.map(async key=>{
     if (!enabled.includes(key)) return [key,null];
     try { return [key,(await loadGLB(manifest.assets?.[key])).scene]; }
     catch {return [key,null];}
+    finally { onStep?.(key); }
   }));
   return Object.fromEntries(results);
 }
 
-export async function loadRig(manifest) {
-  if (!knownProvenance.has(manifest.provenance)) return useFixture();
+export async function loadRig(manifest, onStep) {
+  if (!knownProvenance.has(manifest.provenance)) { onStep?.('character'); return useFixture(); }
   try {
     return rigFromGLB(await loadGLB(manifest.assets?.character),manifest);
   } catch (error) { return useFixture(error.message); }
+  finally { onStep?.('character'); }
 }
 
 export function rigFromGLB(glb,manifest){
@@ -161,18 +163,7 @@ function assemble({model,clip,extraClips=[],wrist}, options, source, performer='
     // Use the SkinnedMesh override, which refreshes the attached bind inverse.
     root.updateMatrixWorld(true);
   }
-  const floorTrack=source==='procedural_test_rig'?null:bakeGrounding(root,clip.duration,seek);
-  // Pre-bake gentle grounding for extra V2Fun clips so feet stay planted in every action.
-  for(const entry of extraActions.values()){
-    if(source==='procedural_test_rig')continue;
-    try{
-      entry.floorTrack=bakeGrounding(root,entry.clip.duration,tm=>{
-        useAction(entry.action);entry.action.paused=false;entry.action.enabled=true;
-        mixer.setTime(THREE.MathUtils.clamp(tm,0,Math.max(0,entry.clip.duration-.00001)));
-        root.updateMatrixWorld(true);
-      },true);
-    }catch{entry.floorTrack=null;}
-  }
+  const floorTrack=source==='procedural_test_rig'?null:bakeGrounding(root,clip.duration,seek,false,24);
   useAction(action);
   function pose(time){
     if(floorTrack){
@@ -185,6 +176,16 @@ function assemble({model,clip,extraClips=[],wrist}, options, source, performer='
   function poseClip(name,time,loop=false){
     const entry=extraActions.get(name);
     if(!entry){pose(time);return false;}
+    if(!entry.baked&&source!=='procedural_test_rig'){
+      entry.baked=true;
+      try{
+        entry.floorTrack=bakeGrounding(root,entry.clip.duration,tm=>{
+          useAction(entry.action);entry.action.paused=false;entry.action.enabled=true;
+          mixer.setTime(THREE.MathUtils.clamp(tm,0,Math.max(0,entry.clip.duration-.00001)));
+          root.updateMatrixWorld(true);
+        },true,10);
+      }catch{entry.floorTrack=null;}
+    }
     const dur=Math.max(.05,entry.clip.duration);
     const localT=loop?(time%dur+dur)%dur:THREE.MathUtils.clamp(time,0,Math.max(0,dur-.00001));
     useAction(entry.action);
@@ -226,7 +227,7 @@ function assemble({model,clip,extraClips=[],wrist}, options, source, performer='
 
 // A sampled support-foot correction is a global staging translation, not
 // joint editing. The contact sampler and display use the exact same correction.
-function bakeGrounding(root,duration,seek,soft=false){
+function bakeGrounding(root,duration,seek,soft=false,hz=60){
   const point=new THREE.Vector3(),cells=new Map();
   root.position.y=0;root.updateMatrixWorld(true);
   root.traverse(mesh=>{
@@ -240,7 +241,7 @@ function bakeGrounding(root,duration,seek,soft=false){
     }
   });
   if(!cells.size)return null;
-  const probes=[...cells.values()],steps=Math.max(2,Math.ceil(duration*60)),track=new Float32Array(steps+1);
+  const probes=[...cells.values()],steps=Math.max(2,Math.ceil(duration*hz)),track=new Float32Array(steps+1);
   for(let i=0;i<=steps;i++){
     seek(i/steps*duration);
     let lowest=Infinity;

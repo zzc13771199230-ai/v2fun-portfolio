@@ -15,7 +15,14 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
 const low=matchMedia('(max-width: 740px)').matches||(touch&&matchMedia('(max-width: 1023px)').matches)||query.get('quality')==='low';
 const manifest=await loadManifest();
-let [rig,props]=await Promise.all([loadRig(manifest),loadProps(manifest)]);
+const loadingText=document.querySelector('#loading p');
+const totalAssets=1+(Array.isArray(manifest.enabledProps)?manifest.enabledProps.length:0);
+let loadedAssets=0;
+const onAssetLoaded=()=>{
+  loadedAssets++;
+  if(loadingText)loadingText.textContent=`Setting the stage… (${Math.min(loadedAssets,totalAssets)}/${totalAssets})`;
+};
+let [rig,props]=await Promise.all([loadRig(manifest,onAssetLoaded),loadProps(manifest,onAssetLoaded)]);
 releaseAssetDecoder();
 let blocking;
 try{blocking=stageMarks(rig,manifest);}catch(error){
