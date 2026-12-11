@@ -3,7 +3,7 @@ import { seeded } from './art.js';
 const notes={d2:73.416,a2:110,d3:146.832,fs3:184.997,a3:220,cs4:277.183,d4:293.665,e4:329.628,fs4:369.994,a4:440,e5:659.255};
 
 export function stageAudio(){
-  let context=null,master,dry,wet,noise,hum,allowed=true,started=false,motif=false,step=0,next=0;
+  let context=null,master,dry,wet,noise,hum,allowed=true,started=false,motif=false,step=0,next=0,radio=null;
   function gain(value){const g=context.createGain();g.gain.value=value;return g;}
   function tone(frequency,type,level,start,attack,release,{detune=0,lowpass=0}={}){
     const osc=context.createOscillator(),env=gain(.0001);
@@ -61,12 +61,42 @@ export function stageAudio(){
     if(started&&allowed){allowed=false;master.gain.setTargetAtTime(.0001,context.currentTime,.035);return false;}
     allowed=true;return engage();
   }
+  function endRadio(){
+    if(!radio)return;
+    const now=context.currentTime;
+    for(const gain of radio.gains)gain.gain.setTargetAtTime(0,now,.027);
+    for(const n of radio.sources)n.stop(now+.12);
+    radio=null;
+  }
+  function tune(frequency){
+    if(!context||!allowed)return;
+    if(!radio){
+      const hiss=context.createBufferSource(),bp=context.createBiquadFilter(),ng=gain(.0001),sg=gain(.0001);
+      bp.type='bandpass';bp.frequency.value=2460;bp.Q.value=.71;
+      hiss.buffer=noise;hiss.loop=true;hiss.connect(bp).connect(ng).connect(dry);hiss.start();
+      const waves=[notes.d3,notes.fs3,notes.a3].map((hz,i)=>{
+        const osc=context.createOscillator();osc.type=i?'sine':'triangle';osc.frequency.value=hz;osc.connect(gain(.28-i*.052)).connect(sg);osc.start();return osc;
+      });
+      sg.connect(wet);sg.connect(dry);radio={sources:[hiss,...waves],gains:[ng,sg]};
+      hiss.onended=()=>{hiss.disconnect();bp.disconnect();ng.disconnect();};
+      waves.at(-1).onended=()=>{for(const wave of waves)wave.disconnect();sg.disconnect();};
+    }
+    const delta=Math.abs(frequency-94.6),now=context.currentTime;
+    radio.gains[0].gain.setTargetAtTime((.11*Math.min(1,delta/1.5)+.006),now,.056);
+    radio.gains[1].gain.setTargetAtTime(.118*Math.max(0,1-delta/.83),now,.085);
+  }
   function event(name){
     if(name==='reset'||name==='second'||name==='final')motif=false;
     if(name==='reveal'){motif=true;step=0;next=0;}
     if(!context||!allowed)return;
     switch(name){
       case 'place':breath(.058,.094,920,435,4);tone(notes.d2,'sine',.061,0,.01,.11);break;
+      case 'step':case 'stageStep':breath(.031,.078,name==='step'?633:455,227,2);tone(notes.d2,'sine',.027,0,.009,.065);break;
+      case 'wipe':breath(.024,.093,2135,1420,2);break;
+      case 'kneel':breath(.044,.35,1173,299,3);break;
+      case 'radio':tone(160,'sine',.043,0,.009,.038);breath(.041,.05,2040,807,4);break;
+      case 'clock':tone(587.33,'sine',.081,0,.025,2.30);tone(880,'sine',.028,.08,.026,1.58);break;
+      case 'needle':breath(.064,.86,3290,1670,2);motif=true;next=context.currentTime+.9;step=0;break;
       case 'miss':tone(notes.d2,'triangle',.088,0,.042,1.57);breath(.035,.60,1420,420,2);break;
       case 'contact':
         hum.gain.setTargetAtTime(.014,context.currentTime,.4);
@@ -84,7 +114,7 @@ export function stageAudio(){
     const f=[notes.d4,notes.a3,notes.fs4,notes.e4][step++%4];
     tone(f,'triangle',.035,.03,.022,1.7);next=context.currentTime+2.4;
   }
-  return {engage,toggle,event,tick,visibility(hidden){
+  return {engage,toggle,event,tick,tune,endRadio,visibility(hidden){
     if(!context)return;
     if(hidden)context.suspend().catch(()=>{});
     else if(started&&allowed)context.resume().catch(()=>{});

@@ -1,38 +1,46 @@
-# Ghost Light: The Last Rehearsal
+# Ghost Light: The Last Rehearsal · V2
 
-A room is coming down tomorrow. Its stage manager's hands haven't forgotten their marks. Move the stand, replay the reach, and watch what opens. Then find out who the last mark was for.
+The Lyric is coming down tomorrow. Its stage manager's hands haven't forgotten their marks. Open his diary, recover three things the room still remembers, and take the last light from the hand that remembers you.
 
-This is a short WebGL experience, and a demonstration of how a **previously recorded gesture** can be checked against alternate prop placements before a rehearsal. It is not a clearance, safety, or reachability assessment. It does not take uploads or generate anything while you play.
+## Play the four acts
 
-## Play or publish
+1. **The desk.** Inspect the clock, record player, floor plan, glasses, and undeveloped prints. Open the rehearsal diary and choose **Go in**.
+2. **The rehearsal hall.** Drag to look, click/tap the floor to walk, or use **WASD / arrow keys**. Visit the three memories in any order: wipe the dressing mirror, find the radio signal and hold the dial there, and sweep your light across the old photograph.
+3. **The first cue.** The diary's blue-tape clue narrows the choices. Move the wooden stand, then call **GO**. The exact same transferred gesture can miss or meet the new placement.
+4. **The stage.** Walk through the opened scenery, approach the old mark, and hold **Space** or **Kneel**. The higher standing hand misses; lowering the player's real 3D receiving point can meet the watchman's wrist. Return to the desk to see the four in-session photographs and the clock make midnight.
 
-Serve this folder over HTTP; don't open `index.html` as a `file:` URL.
+The top controls switch **English / 中文**, audio, and **Stage Check**. Stage Check shows the actual PBR performer, skeleton, and wrist/target evidence during the cues. Sound starts only in response to input. The four photographs come from the running WebGL canvas and stay local to the session.
+
+## Serve or publish
+
+From this folder, run:
 
 ```powershell
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open `http://127.0.0.1:8000/`. A GitHub Pages build is not needed: publish the folder contents with their relative paths intact. Three.js 0.168.0 and its add-ons are bundled from the pinned official npm release (`vendor/three/LICENSE`), so the first visit doesn't depend on a separate CDN. Cormorant Garamond and IBM Plex Mono are bundled with their OFL files. Sounds are synthesized on the device. The two illustration files dress the photo frame and scenic sky.
+Open `http://127.0.0.1:8000/`. For GitHub Pages, publish the folder contents with relative paths intact. There is no build step, login, browser-side paid API, or separate CDN dependency. A WebGL 2 browser is required. The earlier two-cue rehearsal is kept in `rehearsal-v1.html` as a comparison build.
 
-Controls: click a mark in the room or use the buttons, then **GO**. Stage Check overlays the actual wrist path, bones, socket, and hit ring. Sound starts only after input and can be muted. The sound switch and all placements work with the keyboard.
+Three.js 0.168.0 and its add-ons are bundled from the official release, with decoder licenses under `vendor/three/`. Cormorant Garamond and IBM Plex Mono are bundled under their OFL terms; Chinese text uses local system fonts. Audio is synthesized on the device.
 
-## Asset and motion provenance
+## What comes from V2Fun
 
-The current manifest runs a **V2Fun-generated and auto-rigged stage manager**, the V2Fun-generated lantern, wooden stand and prompt desk, and **two V2Fun Motion Library BVH captures retargeted onto that character** with V2Fun. It is not a new phone recording. The library files are `00024336_000.bvh` and `00038469_000.bvh`; their two transferred reaches were edited into `V2Fun_Two_Rehearsal_Reaches`. Within each cue, the replay never changes the animation to make a placement pass.
+- The stage manager was generated with **V2Fun Pro / PBR** and **V2Fun AI Auto-Rigging**. The nine shipped prop models use V2Fun AI 3D: the lantern, pedestal, prompt desk, radio, dressing mirror, velvet chair, trunk, turntable, and brass clock. The surrounding set, interactions, and small set dressing were built in Three.js.
+- The animation uses **two V2Fun Motion Library BVH captures** (`00024336_000.bvh` and `00038469_000.bvh`) **retargeted onto the V2Fun auto-rigged character with V2Fun**. The transferred movements are edited as `V2Fun_Two_Rehearsal_Reaches`. It is **not** a new phone recording.
+- The gold silhouette samples rendered skin vertices from that rig. The property that matters for both cues is the actual **RightHand** world trajectory. The app calibrates the stop frames inside selected contact windows, samples the animated joint at a fixed rate, and compares the swept path with a 15 cm target. The last target is updated from the player's position and eye height while the animation runs; buttons do not decide outcomes.
+- The practical demonstration is a **small-stage layout preview**: same gesture, different layouts, only one meets the hand. It is not a clearance certification, body measurement, or safety assessment.
 
-The clearly labeled authored test skeleton remains a fallback, not a motion-capture asset. It has a `SkinnedMesh`, a wrist joint and one clip with both reaches. It shares the same grounding, mixer, calibration, wrist sampling and verdict code.
+The production profile is `v2fun_motion_library` in `assets/manifest.json`. The authored, skinned fallback is clearly labeled as such and never represents captured performance. Missing prop files have built-in substitutes. Use `v2fun_video_mocap` only for a genuinely transferred source video and `v2fun_workbench_animation` only for workbench animation. A real profile needs a self-contained animated GLB, a skin with the declared wrist, and two valid reach windows. The project includes decoders for the submitted Meshopt/WebP assets.
 
-`assets/manifest.json` is the only configuration needed to activate a real asset set:
+## Verify
 
-1. Put the **animated, skinned, self-contained** GLB at `models/stage_manager.glb` or change `assets.character`. The clip should contain two distinct reaches with brief pauses. An unrigged or unanimated export will not work. Meshopt and Draco decoders are bundled; GLB textures should be ordinary WebP/PNG/JPEG rather than KTX2.
-2. Use `v2fun_motion_library` for library captures retargeted with V2Fun, `v2fun_video_mocap` only for a confirmed transfer from an original video (credit a performer only with permission), or `v2fun_workbench_animation` for a workbench animation. Use `procedural_test_rig` for the authored preview; do not represent it as captured performance.
-3. Set `motion.clipName` when several clips are present, and `motion.handBoneName` if the named wrist is not selected automatically. Use exact names (case-sensitive). Adjust `cue1Playback`/`cue2Playback` to the short cuts; `cue1Window`/`cue2Window` must start after the corresponding cut starts and cover only the held reach, not a neutral/rest pose. The second handoff should be at least 5 cm lower. Times are seconds in the exported clip. The contact windows choose the slowest actual wrist frame inside them; the replay checks a 15 cm region against every swept sample, not the letter of the chosen mark.
-4. `actorYaw` and `modelYaw` are radians; use `modelYaw` to orient a source model to face +Z, then set `actorYaw` to stage it. `lampLocalOffset` is a three-component offset in **metres** in the wrist's axes, not in the export's scale units. The podium height follows the real contact and lantern bottom. Recheck clearance on both cuts: approach above the tray and lift well clear of it before going lower for the handoff.
-5. To enable any finished prop, add `"enabledProps": ["lantern", "pedestal", "desk"]` (only list present files). Update their `assets` paths if needed. Optional props and illustrations have local fallbacks. The UI will show `Preview · authored skeleton` if real character loading or calibration can't produce two usable reaches.
+```powershell
+node tests/motion.mjs
+node tests/library-motion.mjs
+node tests/v2-motion.mjs
+python tests/v2-browser.py --chrome "C:\Program Files\Google\Chrome\Application\chrome.exe"
+```
 
-### Verify before claiming capture
+The first three check pose/target behavior, the actual GLB and support-foot grounding, and gate, navigation, six-placement, and live kneeling rules. The last serves the build locally at a GitHub Pages-style subpath and follows the whole experience using the visible controls in desktop and mobile Chromium viewports. It checks bilingual UI, the three memories in different orders, real miss/hit results, the four canvas captures, and the epilogue/reset. Use `--screenshots <directory>` to save keyframes. The software-rendered check is not a performance benchmark or a physical-device certification.
 
-- Run `node tests/motion.mjs` (Node 22.15+) for the authored fallback's five frame increments, 240 Hz conservative lantern clearance and hinge direction. Run `node tests/library-motion.mjs` for the actual GLB's grip/gesture separation, conservative lamp/stand clearance and support-foot grounding. Grounding applies only a vertical staging translation; playback and verdicts see the same final world-space joints.
-- With a local Chrome and Python Playwright, run `python tests/browser.py --chrome "C:\Program Files\Google\Chrome\Application\chrome.exe" --source v2fun_motion_library --props lantern pedestal desk`. It serves the actual static files at a subpath and exercises miss → correct pose → first reveal → final placement → full open → reset, on desktop and mobile. Its pixel/interaction run is not a benchmark for physical mobile GPUs.
-- Append `?qa` in a local test. `ghostLightQA()` provides read-only diagnostics, including asset source, exact wrist name and clip, measured anchors, and actual replay results. No alternate game logic is enabled.
-- For the submission recording, show the library motion and actual V2Fun transfer, plus the same transferred cue at a failed and successful placement. Don't use unrelated phone footage as motion-capture evidence.
+Add `?qa` for the read-only `ghostLightQA()` snapshot. It exposes actual sources, station progress, collision/door state, feet and eye heights, wrist attempts, and capture state; it has no completion shortcut.

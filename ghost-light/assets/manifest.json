@@ -2,12 +2,21 @@
   "provenance": "v2fun_motion_library",
   "performer": "",
   "propProvenance": "v2fun_ai_3d_modeling",
-  "enabledProps": ["lantern", "pedestal", "desk"],
+  "enabledProps": ["lantern", "pedestal", "desk", "radio", "mirror", "chair", "trunk", "turntable", "clock"],
+  "actorAct2": {"position": [-0.55, 0, -2.75], "yaw": 0.35},
+  "actorAct3": {"position": [0, 0, -8.6], "yaw": 0},
+  "language": "en",
   "assets": {
     "character": "./models/stage_manager.glb",
     "lantern": "./models/ghost_light.glb",
     "pedestal": "./models/pedestal.glb",
-    "desk": "./models/prompt_desk.glb"
+    "desk": "./models/prompt_desk.glb",
+    "radio": "./models/vintage_radio.glb",
+    "mirror": "./models/vanity_mirror.glb",
+    "chair": "./models/velvet_chair.glb",
+    "trunk": "./models/prop_trunk.glb",
+    "turntable": "./models/turntable.glb",
+    "clock": "./models/brass_clock.glb"
   },
   "motion": {
     "clipName": "V2Fun_Two_Rehearsal_Reaches",

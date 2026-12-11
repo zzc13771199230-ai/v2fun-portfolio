@@ -1,55 +1,37 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#07080c">
-  <meta name="description" content="A short, playable farewell to a theatre that won't be there tomorrow. Put the ghost light back where a pair of hands still expects it.">
-  <title>Ghost Light — The Last Rehearsal</title>
-  <link rel="icon" href="./assets/ghost-light.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css">
-  <script type="importmap">
-    {"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}
-  </script>
-</head>
-<body>
-  <main id="experience" aria-label="Ghost Light: The Last Rehearsal" data-phase="loading">
-    <div id="stage" aria-hidden="true"></div>
-    <div class="scrim" aria-hidden="true"></div>
-    <header class="masthead">
-      <div class="identity"><p class="kicker">The Lyric Theatre / Final Cue</p><h1>Ghost Light</h1><p class="subtitle">The Last Rehearsal</p></div>
-      <nav class="switches" aria-label="Performance options">
-        <button id="stage-check" type="button" aria-pressed="false" hidden>Stage check</button>
-        <button id="sound" type="button" aria-pressed="false" hidden>Sound off</button>
-      </nav>
-    </header>
-    <div id="caption" class="caption" aria-live="polite" aria-atomic="true"></div>
-    <section id="controls" aria-label="Rehearsal controls" hidden>
-      <div class="cue" id="cue-label">Cue 1 — Standby</div>
-      <div class="marks" id="marks" role="group" aria-label="Placement marks"></div>
-      <button id="go" class="go" type="button">Go</button>
-    </section>
-    <aside id="check-note" class="check-note" hidden></aside>
-    <section id="ending" class="ending" aria-label="End of rehearsal" hidden>
-      <p id="credits"></p>
-      <p class="use-case">Same gesture. Two layouts. Only one meets the hand.<br>A pre-rehearsal layout check for small stages, not a safety assessment.</p>
-      <button id="again" type="button">Run it again</button>
-    </section>
-    <footer class="bottom"><span id="asset-label"></span><span>01 / LAST NIGHT AT THE LYRIC</span></footer>
-    <div id="loading" class="curtain" role="status"><p>Setting the stage…</p><div class="loading-line"></div></div>
-    <noscript><div class="curtain"><p>Ghost Light needs JavaScript and WebGL to play.</p></div></noscript>
-  </main>
-  <script type="module">
-    import('./src/main.js').catch(error => {
-      const curtain = document.querySelector('#loading');
-      if (new URLSearchParams(location.search).has('qa')) curtain.dataset.error = error.message;
-      curtain.replaceChildren();
-      const message = document.createElement('p');
-      message.textContent = location.protocol === 'file:'
-        ? 'Open Ghost Light from a static web server, not directly from a folder.'
-        : 'The stage could not open. Check that WebGL is available, then reload.';
-      curtain.append(message);
-    });
-  </script>
-</body>
-</html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080a12"><meta name="description" content="Walk the empty Lyric Theatre, restore three memories, and take the last ghost light from the hand that remembers you.">
+<title>Ghost Light — The Last Rehearsal</title><link rel="icon" href="./assets/ghost-light.svg" type="image/svg+xml"><link rel="stylesheet" href="./styles-v2.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+</head><body>
+<main id="experience" data-phase="loading" data-act="0">
+  <div id="stage" aria-label="Interactive Lyric Theatre"></div><div class="vignette" aria-hidden="true"></div><div id="fade" aria-hidden="true"></div>
+  <header class="mast">
+    <div><p class="eyebrow" data-i="kicker">The Lyric Theatre / Final Cue</p><h1 data-i="title">Ghost Light</h1><p class="subtitle" data-i="subtitle">The Last Rehearsal</p></div>
+    <nav aria-label="Display options"><button id="language" type="button" aria-label="Change language">EN | 中文</button><button id="sound" type="button" aria-pressed="false" data-i="soundOff">Sound off</button><button id="stage-check" type="button" aria-pressed="false" data-i="check">Stage check</button></nav>
+  </header>
+  <div id="pins" aria-label="Nearby memory stations"></div>
+  <p id="caption" class="caption" role="status" aria-live="polite"></p>
+  <div id="stage-check-note" class="evidence" hidden></div>
+  <div id="album" class="album" aria-label="Memory photographs" hidden></div>
+  <p id="help" class="help" hidden></p>
+  <div id="controls" class="controls" aria-label="Rehearsal controls"></div>
+  <button id="kneel" class="kneel" type="button" aria-pressed="false" data-i="kneel" hidden>Kneel</button>
+  <section id="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title" hidden>
+    <button id="panel-language" class="panel-language" type="button" aria-label="Change language">EN | 中文</button>
+    <button id="panel-close" class="panel-close" type="button" data-i="back">Back</button>
+    <div class="panel-content"><p class="eyebrow" id="panel-kicker"></p><h2 id="panel-title"></h2><p id="panel-body"></p><div id="panel-tool"></div><p id="panel-detail"></p><div id="panel-actions" class="panel-actions"></div></div>
+  </section>
+  <section id="credits" class="credits" hidden><p id="credit-motion"></p><p id="credit-models"></p><p data-i="practical"></p></section>
+  <div id="loading" class="curtain" role="status"><p data-i="load">Setting the stage…</p><i></i></div>
+  <noscript><div class="curtain">Ghost Light requires JavaScript and WebGL.</div></noscript>
+</main>
+<script type="module">
+import('./src/v2/main.js').catch(error=>{
+  const cover=document.querySelector('#loading');
+  if(new URLSearchParams(location.search).has('qa'))cover.dataset.error=String(error?.stack??error);
+  cover.replaceChildren(document.createElement('p'));
+  cover.firstChild.textContent=location.protocol==='file:'?'Serve this folder over HTTP to open Ghost Light.':'The stage could not open. Check WebGL, then reload.';
+});
+</script></body></html>

@@ -1,0 +1,450 @@
+import * as THREE from 'three';
+import { loadManifest,loadProps,loadRig,releaseAssetDecoder,useFixture } from '../rig.js';
+import { HIT_RADIUS,Replay,pathDistanceSq } from '../motion.js';
+import { stageAudio } from '../audio.js';
+import { PHOTO_URL,STATIONS,buildTheatre } from './theatre.js';
+import { DESK_VIEW,DESK_AIM } from './desk.js';
+import { createWalker,shots } from './walker.js';
+import { movePerformer,receiverSocket,stageMarks } from './marks.js';
+import { contactViz,memoryFigure } from './memory-figure.js';
+import { createMemoryTool,stationProgress,coverage } from './games.js';
+import { theatreHUD } from './hud.js';
+
+const query=new URLSearchParams(location.search);
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
+const low=matchMedia('(max-width: 740px)').matches||(touch&&matchMedia('(max-width: 1023px)').matches)||query.get('quality')==='low';
+const manifest=await loadManifest();
+let [rig,props]=await Promise.all([loadRig(manifest),loadProps(manifest)]);
+releaseAssetDecoder();
+let blocking;
+try{blocking=stageMarks(rig,manifest);}catch(error){
+  if(rig.source==='procedural_test_rig')throw error;
+  rig=useFixture(error.message);blocking=stageMarks(rig,manifest);
+}
+const app=document.getElementById('experience'),host=document.getElementById('stage');
+const world=buildTheatre({host,rig,blocking,models:props,low,reduced}),{camera,lantern,pedestal}=world;
+const sparks=memoryFigure(world.scene,rig,world.glow,low),viz=contactViz(world.scene,blocking,world.glow);
+const audio=stageAudio(),shot=shots(camera,reduced);
+const gameStations=STATIONS.map(s=>({...s,marker:new THREE.Vector3(s.pos[0],s.pos[1]+.34,s.pos[2])}));
+const hallLimits=[0,1.5,-8.3],hallSpawn=[-.85,3.08],hallAim=[-.54,2.36,-2.82],stageLine=-5.32,up=new THREE.Vector3(0,1,0);
+const standSpot=new THREE.Vector3(),hand=new THREE.Vector3(),grasp=new THREE.Vector3(),socket=new THREE.Vector3();
+const lampGoal=new THREE.Vector3(),lampPos=new THREE.Vector3(),lampStart=new THREE.Vector3(),lampHandle=new THREE.Vector3();
+const viewDirection=new THREE.Vector3(),viewRight=new THREE.Vector3();
+const trayHeight=world.tray;
+const childAim=[blocking.stage.base.x-.015,1.32,blocking.stage.base.z-.12];
+const nearKid=()=>player.position.distanceToSquared(blocking.child.floor)<=.35**2;
+let act=0,mode='desk',age=0,t=0,selected=blocking.initial,diaryMode='first',inspecting='',currentStation=null;
+let memory=[false,false,false],photos=[null,null,null,null],gameState=stationProgress(),game=null,pendingPhoto=null;
+let avatarT=blocking.cue1.play[0],replay=null,playback=null,standReplay=null,waiting=0,outcome='',outcomeAge=0;
+let guide=false,check=false,freeStage=false,nearLast=false,kneelHeld=false,finalAvailable=false,stats=[],gesture=null;
+let lampMode='off',previousLamp='off',lampTravel=1,acrossStageLine=false,collectionShot='',introCount=0;
+let soundEnabled=false,lastCapturePhase='';
+const collisions=()=>{
+  const list=[...world.fixed];
+  if(act>=2)list.push({x:pedestal.position.x,z:pedestal.position.z,radius:.257});
+  // The memory is not a solid wall. Leave a physical child-height approach in
+  // front of the planted actor instead of swallowing the old spike mark.
+  if(act===3)list.push({x:blocking.stage.base.x,z:blocking.stage.base.z,radius:.106});
+  return list;
+};
+const player=createWalker({obstacles:collisions,gate:()=>world.passable,stepSound:stage=>audio.event(stage?'stageStep':'step')});
+let startLanguage=manifest.language;
+try{startLanguage=localStorage.getItem('ghost-light-language')??startLanguage;}catch{}
+const propCredit=manifest.propProvenance==='v2fun_ai_3d_modeling'&&Object.values(props).some(Boolean);
+const ui=theatreHUD({locale:startLanguage,source:rig.source,propCredit,callbacks:{station:approachStation,
+  sound(){const on=audio.toggle();soundEnabled=on;if(!on)audio.endRadio();return on;},check(on){check=on;},kneel:setKneel,
+  language(lang){world.desk.setDiary(diaryMode,lang);game?.setLocale(lang);}}});
+
+function audible(){soundEnabled=audio.engage();ui.setSound(soundEnabled);}
+function transition(name,nextAct=act){
+  act=nextAct;mode=name;age=0;ui.phase(act,mode);refreshRail();
+}
+function action(id,onClick,options={}){return {id,onClick,...options};}
+function refreshRail(){
+  let list=[],kind=mode;
+  if(mode==='desk'||mode==='epilogue'){
+    kind='desk';
+    if(mode==='epilogue')list.push(action('again',reset,{className:'key'}));
+    else list.push(action('desk',openDiary,{className:'key'}));
+    list.push(...['clock','turntable','plan','polaroids','glasses'].map(id=>action(id,()=>openObject(id))));
+  }else if(mode==='walk'||mode==='approach'){
+    list=gameStations.map((s,i)=>action(s.id,()=>approachStation(s.id),{className:memory[i]?'station-seen':'',disabled:mode==='approach'&&currentStation===s}));
+  }else if(mode==='standby'){
+    list=[{id:'standbyText',key:'cue1',divider:true},...blocking.marks.map(m=>action(m.id,()=>chooseMark(m),{raw:m.id,kind:m.kind,pressed:selected===m,aria:`${m.id} · ${m.kind}`})),action('go',playStand,{className:'key'})];
+    if(freeStage)list.push(action('recenter',standby));
+  }else if(mode==='stage'){
+    if(player.position.z>stageLine)list.push(action('toStage',walkOntoStage,{className:'key'}));
+    else if(!nearKid())list.push(action('toKid',walkToKid,{className:'key'}));
+    // Keep the hold action distinct from navigation; its target is a real height.
+  }else if(mode==='final'&&finalAvailable)list=[action('return',returnToDesk,{className:'key'})];
+  ui.setRail(kind,list);
+}
+function deskShot(seconds=0,after=null,ending=mode==='epilogue'){
+  const portrait=camera.aspect<1;
+  const pos=[...DESK_VIEW],aim=[...DESK_AIM];
+  if(portrait){pos[0]+=.13;pos[1]+=.32;pos[2]+=.11;aim[0]+=.14;}
+  if(ending){pos[0]+=.14;aim[0]+=.16;}
+  const halfWidth=portrait?.29:.42;
+  const fov=Math.max(39,THREE.MathUtils.radToDeg(2*Math.atan(halfWidth/camera.aspect)));
+  shot.move(pos,aim,fov,seconds,after);
+}
+function showDesk(next='desk'){
+  ui.dismiss();inspectOff();ui.showAlbum(false);ui.help('');ui.showCredits(next==='epilogue');
+  transition(next,next==='epilogue'?3:0);ui.say(next==='epilogue'?'final2':'deskHint',next==='epilogue'?'keyline':'note');
+}
+const deskLook={clock:[-4.104,.841,2.985],turntable:[-3.326,.807,3.006],plan:[-3.433,.772,3.233],polaroids:[-3.227,.775,3.502],glasses:[-4.171,.78,3.168]};
+function openObject(id){
+  if(!['desk','epilogue'].includes(mode))return;
+  audible();const back=mode;
+  transition('deskObject');
+  const target=id==='polaroids'&&back==='epilogue'?[-3.43,.78,3.47]:(deskLook[id]??DESK_AIM);
+  const view=[target[0]+.03,target[1]+.64,Math.min(4.23,target[2]+.50)];
+  shot.move(view,target,41,.76,()=>{
+    let tool=null;
+    if(id==='polaroids'&&photos.some(Boolean)){
+      tool=document.createElement('div');tool.className='album-sheet';
+      for(const photo of photos.filter(Boolean)){
+        const img=document.createElement('img');img.className='memory-card';img.alt=ui.t('developed');img.src=photo.toDataURL('image/jpeg',.84);tool.append(img);
+      }
+    }
+    ui.show({title:id,body:id==='polaroids'&&photos.some(Boolean)?'developed':`${id}Text`,klass:'page',tool,
+      onClose:()=>{ui.dismiss();deskShot(.8,()=>showDesk(back),back==='epilogue');}});
+  });
+}
+function openDiary(){
+  if(mode!=='desk')return;
+  audible();diaryMode='open';world.desk.setDiary(diaryMode,ui.locale);transition('diary',0);
+  shot.move([-3.81,1.58,3.91],[-3.84,.78,3.38],42,.65);
+  ui.say('');ui.show({title:'chapter',body:'diary',klass:'page',actions:[action('enter',enterHall,{className:'key'})],
+    onClose:()=>{ui.dismiss();diaryMode='first';world.desk.setDiary(diaryMode,ui.locale);transition('returning',0);deskShot(.64,()=>showDesk());}});
+}
+function enterHall(){
+  if(mode!=='diary')return;
+  audible();ui.dismiss();transition('entering',1);ui.say('welcome');ui.showAlbum(true);
+  player.set(...hallSpawn,hallAim);
+  shot.move([hallSpawn[0],1.60,hallSpawn[1]],hallAim,55,3.5,()=>{
+    transition('walk');ui.help(touch?'touchHelp':'walkHelp');introCount++;
+  },.57);
+}
+function inspectOff(){if(game){game.dispose();game=null;}audio.endRadio();inspecting='';currentStation=null;collectionShot='';}
+function approachStation(id){
+  if(mode!=='walk'&&mode!=='approach')return;
+  const s=gameStations.find(v=>v.id===id);if(!s)return;
+  audible();currentStation=s;
+  const ok=player.go(...s.approach,()=>inspectStation(s),{routeAround:true});
+  if(ok){transition('approach');ui.say('pending','note');}
+  else{currentStation=null;transition('walk');ui.say('walkHelp','note');}
+}
+function inspectStation(s){
+  player.stop();currentStation=s;inspecting=s.id;transition('inspect');ui.help('');ui.say('');
+  shot.move(s.camera,s.aim,s.fov,1.0,()=>{
+    if(mode!=='inspect'||currentStation!==s)return;
+    if(memory[s.photo]){showMemoryPage(s,false);return;}
+    game=createMemoryTool(s.id,gameState,{onWin:()=>recover(s),onTune:f=>{world.setDial(f);audio.tune(f);},
+      onBrush:()=>audio.event('wipe'),locale:ui.locale,photoURL:PHOTO_URL});
+    ui.show({title:s.id,body:`${s.id}Hint`,tool:game.root,station:s.id,onClose:leaveInspection});
+  });
+}
+function memoryClip(s){return s.id==='photo'?blocking.cue2:blocking.cue1;}
+function recover(s){
+  if(mode!=='inspect'||memory[s.photo])return;
+  memory[s.photo]=true;audio.endRadio();audio.event(s.id==='radio'?'radio':'contact');
+  if(game){game.dispose();game=null;}
+  ui.dismiss();transition('memory');collectionShot=s.id;
+  const pose=s.id==='mirror'?[-4.64,0,-.75]:s.id==='radio'?[4.36,0,2.28]:[4.74,0,-1.66];
+  const actorYaw=s.id==='mirror'?1.38:-1.43;
+  const cue=memoryClip(s);avatarT=cue.play[0];
+  movePerformer(rig,{base:new THREE.Vector3(...pose),yaw:actorYaw},avatarT);
+  shot.move(s.camera,[pose[0],1.12,pose[2]],s.fov+9,.70);
+  ui.say(s.id==='radio'?'radioBroadcast':s.id==='photo'?'photoDone':'mirrorDone');
+}
+function showMemoryPage(s,recovered){
+  const body=s.id==='radio'?'radioDone':s.id==='photo'?'photoDone':'mirrorDone';
+  const detail=s.id==='mirror'?'blue':s.id==='photo'?'photoMark':'radioBroadcast';
+  const tool=photos[s.photo]?new Image():null;
+  if(tool){tool.className='memory-card';tool.alt=ui.t('developed');tool.src=photos[s.photo].toDataURL('image/jpeg',.82);}
+  if(recovered)transition('memoryPage');
+  ui.show({title:s.id,body,detail,tag:'ready',klass:'page',tool,station:s.id,
+    actions:[action('continue',leaveInspection,{className:'key'})],onClose:leaveInspection});
+}
+function leaveInspection(){
+  if(!['inspect','memory','memoryPage'].includes(mode))return;
+  ui.dismiss();inspectOff();
+  if(memory.every(Boolean)){beginCueOne();return;}
+  transition('leaving');
+  const pos=[player.position.x,1.60,player.position.z],look=[0,1.06,-2.43];
+  player.lookAt(...look);
+  shot.move(pos,look,55,.76,()=>{transition('walk');ui.help(touch?'touchHelp':'walkHelp');ui.say('hallHint','note');});
+}
+function beginCueOne(){
+  selected=blocking.initial;standSpot.copy(selected.floor);pedestal.position.copy(standSpot);
+  avatarT=blocking.cue1.play[0];movePerformer(rig,blocking.hall,avatarT);
+  outcome='';guide=false;ui.help('');lampMode='hand';previousLamp='off';
+  transition('gather',2);ui.say('arrives');
+  shot.move([2.54,2.59,1.25],[-.21,.85,-2.59],camera.aspect<.75?57:40,2.35,standby);
+}
+function standby(){
+  freeStage=false;player.stop();transition('standby',2);
+  shot.move([2.48,2.54,1.07],[-.22,.86,-2.64],camera.aspect<.75?57:41,.97);
+  if(outcome!=='miss')ui.say('blue','note');
+}
+function chooseMark(m){
+  if(mode!=='standby')return;
+  audible();selected=m;standSpot.copy(m.floor);ui.setSelected(m.id);audio.event('place');
+}
+function playStand(){
+  if(mode!=='standby')return;
+  audible();player.stop();pedestal.position.copy(selected.floor);guide=false;outcome='';lampMode='hand';
+  standReplay=new Replay(rig,blocking.cue1,selected.socket);transition('cue1',2);ui.say('');
+  shot.move([1.55,1.63,.64],[-.25,1.19,-2.23],camera.aspect<.75?45:31,.75);
+}
+function record(cue,result,extra={}){
+  stats.push({cue,hit:result.hit,hitTime:result.hitTime,closest:result.closest,animation:rig.clip.name,...extra});
+  if(stats.length>55)stats.shift();
+}
+function firstCueTick(dt){
+  playback=standReplay.advance(dt,reduced);avatarT=playback.t;
+  if(playback.hit&&outcome!=='hit'&&memory[1]){outcome='hit';outcomeAge=0;lampMode='stand';audio.event('contact');}
+  if(!playback.done)return;
+  record(1,playback,{mark:selected.id});
+  standReplay=null;const result=playback;playback=null;
+  if(!result.hit||!memory[1]){
+    outcome='miss';outcomeAge=0;guide=true;audio.event('miss');standby();ui.say(result.hit?'noPower':'miss','cool');return;
+  }
+  world.open(true);audio.event('reveal');transition('opening',2);ui.say('cueDone','note');
+  shot.move([.08,1.82,.58],[0,1.59,-12],camera.aspect<.75?59:45,3.9);
+}
+function takeStage(){
+  transition('crossing',3);ui.say('walkStage');avatarT=blocking.cue2.play[0];lampMode='off';
+}
+function finishCrossing(){
+  movePerformer(rig,blocking.stage,blocking.cue2.play[0]);previousLamp='off';lampMode='hand';
+  player.set(.07,.43,[0,1.38,-10.5]);player.view(camera);camera.fov=55;camera.updateProjectionMatrix();
+  acrossStageLine=false;transition('stage',3);waiting=0;nearLast=false;outcome='';guide=false;ui.help(touch?'touchHelp':'walkHelp');
+}
+function walkOntoStage(){if(mode==='stage'){audible();player.go(.34,-6.12,()=>{player.lookAt(...hallLimits);refreshRail();},{routeAround:true});}}
+function walkToKid(){if(mode!=='stage')return;audible();const m=blocking.child.floor;player.go(m.x,m.z,()=>player.lookAt(...childAim),{routeAround:true});}
+function setKneel(yes){
+  if(mode!=='stage'){kneelHeld=false;return;}
+  if(yes&&!kneelHeld&&nearKid()){audible();audio.event('kneel');}
+  kneelHeld=yes;
+}
+function stageTick(dt){
+  const isNear=nearKid();
+  player.update(dt,kneelHeld&&isNear?blocking.cue2.anchor.wrist.y+.35:null);
+  const near=nearKid();
+  if(near&&!gesture?.drag&&(kneelHeld||!nearLast))player.settleLook(...childAim,dt);
+  player.view(camera);
+  const fov=near?(camera.aspect<.75?63:58):55;
+  if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+  if(near!==nearLast){nearLast=near;refreshRail();if(near)ui.say('hold','note');}
+  ui.kneel(near,kneelHeld&&near);
+  receiverSocket(player,blocking.child,socket);
+  if(player.position.z>-5.25)return;
+  if(!replay){
+    waiting-=dt;
+    if(waiting<=0){replay=new Replay(rig,blocking.cue2,socket);playback=null;}
+  }
+  if(replay){
+    // Act 3's radius compares the wrist with the player's current hand height,
+    // including changes made after the replay started.
+    replay.socket.copy(socket);playback=replay.advance(dt,reduced);avatarT=playback.t;
+    if(playback.hit){record(2,playback,{height:socket.y,eye:player.eye,feet:player.position.toArray(),kneeling:kneelHeld});acceptLamp();return;}
+    if(playback.done){
+      record(2,playback,{height:socket.y,eye:player.eye,feet:player.position.toArray(),kneeling:kneelHeld});
+      replay=null;playback=null;waiting=.83;outcome='miss';outcomeAge=0;
+      if(near&&player.eye>1.39){ui.say('smaller','cool');audio.event('miss');}
+      else if(!near)ui.say('someone');
+    }
+  }
+}
+function acceptLamp(){
+  replay=null;playback=null;outcome='hit';outcomeAge=0;lampMode='player';audio.event('contact');audio.event('final');
+  player.stop();ui.kneel(false,false);ui.help('');finalAvailable=false;transition('final',3);ui.say('');world.finale(true);
+  const eye=player.eye,pos=[player.position.x,eye,player.position.z];
+  shot.move(pos,[pos[0]+.29,eye+.66,pos[2]-13.7],camera.aspect<.75?60:52,1.04);
+  lastCapturePhase='true-handoff';
+}
+function returnToDesk(){
+  if(mode!=='final'||!finalAvailable)return;
+  audible();transition('returning',3);ui.cover(true);ui.say('');lampMode='off';
+}
+function reset(){
+  game?.dispose();game=null;audio.endRadio();audio.event('reset');inspectOff();
+  memory=[false,false,false];photos=[null,null,null,null];gameState=stationProgress();pendingPhoto=null;stats.length=0;guide=false;outcome='';
+  replay=null;standReplay=null;playback=null;selected=blocking.initial;standSpot.copy(selected.floor);pedestal.position.copy(standSpot);
+  lampMode='off';previousLamp='off';lampTravel=1;kneelHeld=false;finalAvailable=false;freeStage=false;
+  diaryMode='first';world.desk.setDiary(diaryMode,ui.locale);world.reset();ui.cover(false);ui.kneel(false,false);
+  for(let i=0;i<4;i++){ui.picture(i,null);world.desk.showPhoto(i,null,t);}
+  player.set(...hallSpawn,hallAim);avatarT=blocking.cue1.play[0];movePerformer(rig,blocking.hall,avatarT);
+  introCount=0;acrossStageLine=false;nearLast=false;lastCapturePhase='';
+  deskShot();showDesk();
+}
+function lampTick(dt){
+  const show=lampMode!=='off';lantern.group.visible=show;
+  if(!show){previousLamp='off';return;}
+  const yaw=rig.root.rotation.y-blocking.standbyYaw;
+  lantern.group.rotation.y=yaw;
+  lampHandle.copy(lantern.handle).applyAxisAngle(up,yaw);
+  if(lampMode==='stand')lampGoal.copy(pedestal.position).y=trayHeight;
+  else if(lampMode==='player'){
+    camera.getWorldDirection(viewDirection);viewRight.crossVectors(viewDirection,up).normalize();
+    // Carry the lamp on the viewer's side of the handoff plane, not through
+    // the performer. Keep it framed on both portrait and landscape screens.
+    lampGoal.copy(camera.position).addScaledVector(viewDirection,.44).addScaledVector(viewRight,THREE.MathUtils.clamp(camera.aspect*.109,.071,.194));
+    lampGoal.y=camera.position.y-.343;
+  }else{rig.grip.getWorldPosition(grasp);lampGoal.copy(grasp).sub(lampHandle);}
+  if(previousLamp!==lampMode){lampStart.copy(lampPos);lampTravel=previousLamp==='off'?1:0;previousLamp=lampMode;}
+  lampTravel=Math.min(1,lampTravel+dt/(lampMode==='player'?.34:.23));
+  lampPos.lerpVectors(lampStart,lampGoal,THREE.MathUtils.smoothstep(lampTravel,0,1));lantern.group.position.copy(lampPos);
+  const lit=lampMode==='stand'||lampMode==='player'||(act===3&&world.passable);
+  const level=lit?1:memory[1]?.32:0;
+  const carried=lampMode==='player',approach=act===3&&lampMode==='hand';
+  lantern.light.intensity=(carried?2.55:approach?4.85:.40+level*8.6)*(1+.027*Math.sin(t*3.23));
+  lantern.filament.material.color.set(0xFFF1D6).multiplyScalar(carried?1.22:approach?1.63:.97+level*1.81);
+  lantern.sprite.material.opacity=carried?.14:approach?.36:.33+level*.24;
+  lantern.sprite.scale.setScalar(carried?.23:.34);
+  for(const m of lantern.emissiveMats)m.emissiveIntensity=carried?.59:approach?.89:.15+level*1.51;
+}
+function pointerClick(e){
+  if(mode==='desk'||mode==='epilogue'){
+    const id=world.pick(e.clientX,e.clientY,'desk');if(id==='diary'&&mode==='desk')openDiary();else if(id&&id!=='diary')openObject(id);return;
+  }
+  if(mode==='standby'){
+    const mark=blocking.marks.find(m=>m.id===world.pick(e.clientX,e.clientY,'marks'));
+    if(mark){chooseMark(mark);return;}
+    if(!freeStage)return;
+  }
+  if(mode==='walk'||mode==='approach'){
+    const id=world.pick(e.clientX,e.clientY,'station');if(id){approachStation(id);return;}
+  }
+  if(mode==='stage'&&world.pick(e.clientX,e.clientY,'kid')){walkToKid();return;}
+  if(['walk','stage','approach'].includes(mode)||mode==='standby'&&freeStage){
+    const p=world.onFloor(e.clientX,e.clientY);if(!p)return;
+    if(mode==='approach'){currentStation=null;transition('walk');}
+    audible();player.go(p.x,p.z);
+  }
+}
+const canvas=world.renderer.domElement;
+canvas.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  gesture={id:e.pointerId,startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,drag:false};canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!gesture||gesture.id!==e.pointerId)return;
+  const moved=Math.hypot(gesture.startX-e.clientX,gesture.startY-e.clientY);
+  if(['walk','stage','approach'].includes(mode)||mode==='standby'&&freeStage){
+    if(gesture.drag||moved>9){
+      gesture.drag=true;player.drag(e.clientX-gesture.x,e.clientY-gesture.y);
+      if(mode==='approach'){currentStation=null;player.stop();transition('walk');}
+    }
+  }
+  gesture.x=e.clientX;gesture.y=e.clientY;
+});
+canvas.addEventListener('pointerup',e=>{
+  const down=gesture;gesture=null;if(down&&down.id===e.pointerId&&!down.drag&&Math.hypot(down.startX-e.clientX,down.startY-e.clientY)<10)pointerClick(e);
+});
+canvas.addEventListener('pointercancel',()=>{gesture=null;});
+const moveKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight']);
+window.addEventListener('keydown',e=>{
+  if(e.target?.matches('input,textarea,select,#mirror-surface,#photo-surface'))return;
+  if(e.code==='Escape'){if(mode==='inspect'||mode==='memoryPage')leaveInspection();else if(mode==='standby')standby();return;}
+  if(e.code==='Space'&&mode==='stage'){e.preventDefault();if(!e.repeat)setKneel(true);return;}
+  if(moveKeys.has(e.code)&&['walk','approach','stage','standby'].includes(mode)){
+    e.preventDefault();if(mode==='standby'&&!freeStage){freeStage=true;player.set(2.48,1.07,[-.22,.84,-2.64]);refreshRail();}
+    if(mode==='approach'){currentStation=null;transition('walk');}
+    if(!e.repeat)audible();player.keys.add(e.code);
+  }
+});
+window.addEventListener('keyup',e=>{player.keys.delete(e.code);if(e.code==='Space')setKneel(false);});
+window.addEventListener('blur',()=>{player.keys.clear();setKneel(false);});
+window.addEventListener('resize',()=>{world.resize();if(mode==='desk'||mode==='epilogue')deskShot();});
+let last=performance.now();document.addEventListener('visibilitychange',()=>{last=performance.now();audio.visibility(document.hidden);});
+
+function tick(now){
+  const dt=THREE.MathUtils.clamp((now-last)/1000,0,.19);last=now;
+  if(document.hidden){requestAnimationFrame(tick);return;}
+  t+=dt;age+=dt;outcomeAge+=dt;
+  shot.update(dt);
+  if(mode==='walk'||mode==='approach'||mode==='standby'&&freeStage){
+    player.update(dt);if(mode==='walk'||mode==='approach'||mode==='standby'&&freeStage){player.view(camera);if(camera.fov!==55){camera.fov=55;camera.updateProjectionMatrix();}}
+    if(mode==='walk'&&age>10&&introCount===1){introCount++;ui.say('hallHint','note');}
+  }
+  if(mode==='inspect')game?.tick(dt);
+  if(mode==='memory'){
+    const cue=memoryClip(currentStation);
+    avatarT=Math.min(cue.play[1],cue.play[0]+age*(inspecting==='radio'?.33:1));rig.pose(avatarT);
+    if(age>=.93&&!photos[currentStation.photo]&&pendingPhoto===null){pendingPhoto=currentStation.photo;lastCapturePhase=`restored-${currentStation.id}`;}
+    if(age>=2.35)showMemoryPage(currentStation,true);
+  }
+  if(mode==='cue1')firstCueTick(dt);
+  if(mode==='opening'&&world.passable&&!shot.busy)takeStage();
+  if(mode==='crossing'){
+    const p=THREE.MathUtils.smoothstep(age,0,reduced?1.4:2.8);
+    const base=blocking.hall.base.clone().lerp(blocking.stage.base,p);const yaw=THREE.MathUtils.lerp(blocking.hall.yaw,blocking.stage.yaw,p);
+    movePerformer(rig,{base,yaw},avatarT);
+    if(age>=(reduced?1.45:2.85))finishCrossing();
+  }
+  if(mode==='stage'){
+    stageTick(dt);
+    const nowAcross=player.position.z<=stageLine;
+    if(mode==='stage'&&nowAcross!==acrossStageLine){acrossStageLine=nowAcross;refreshRail();}
+  }
+  if(mode==='final'){
+    avatarT=Math.min(blocking.cue2.play[1],avatarT+dt*.36);rig.pose(avatarT);
+    if(age>=.47&&!photos[3]&&pendingPhoto===null)pendingPhoto=3;
+    if(age>=1.48&&age-dt<1.48){
+      const pos=[player.position.x+.23,player.eye+.045,player.position.z+.57];
+      shot.move(pos,[.34,2.35,-20.8],camera.aspect<.75?61:53,2.69);
+    }
+    if(age>=1.16&&age-dt<1.16)ui.say('final1','keyline');
+    if(age>=3.53&&age-dt<3.53)ui.say('final2','keyline');
+    if(age>=(reduced?4.1:6.0)&&!finalAvailable){finalAvailable=true;refreshRail();}
+  }
+  if(mode==='returning'&&act===3&&age>.58){
+    diaryMode='last';world.desk.setDiary(diaryMode,ui.locale);deskShot(0,null,true);world.desk.finish(true);ui.cover(false);showDesk('epilogue');
+  }
+  if(mode==='epilogue'&&age>=1.25&&age-dt<1.25){audio.event('clock');audio.event('needle');}
+  const stationView=mode==='memory'||mode==='memoryPage';
+  const visible=stationView||['gather','standby','cue1','opening','crossing','stage','final'].includes(mode);
+  const finale=mode==='final'?THREE.MathUtils.smoothstep(age,.65,4.50):0;
+  const fadeMiss=outcome==='miss'?Math.max(0,1-outcomeAge/.83):0,fadeHit=outcome==='hit'?Math.max(0,1-outcomeAge/1.1):0;
+  const awak=mode==='gather'?THREE.MathUtils.smoothstep(age,.08,2):1;
+  rig.look(awak,fadeMiss,fadeHit);
+  sparks.update(t,{visible,check:check&&!stationView&&mode!=='crossing'&&mode!=='final',awake:awak,miss:fadeMiss,hit:fadeHit,dissolve:finale,
+    stream:mode==='crossing'?Math.sin(Math.min(1,age/(reduced?1.45:2.85))*Math.PI):mode==='gather'?1-awak:0,reduced});
+  if(mode==='standby')pedestal.position.lerp(standSpot,1-Math.exp(-dt*13));
+  lampTick(dt);
+  rig.wrist.getWorldPosition(hand);
+  const trackCue=act===3?2:1;
+  viz.update(camera,{cue:trackCue,socket:act===3?mode==='stage'?socket:null:selected.socket,wrist:hand,
+    time:mode==='cue1'||mode==='stage'?playback?.t??null:null,visible:mode==='standby'||mode==='cue1',check:check&&(act===2||mode==='stage'),
+    guide:mode==='standby'&&guide,outcome:outcomeAge<2.0?outcome:''});
+  const measuring=act===2||mode==='stage';
+  ui.showEvidence(measuring);
+  if(check&&measuring)ui.evidence(trackCue,mode==='stage'?socket.y:selected.socket.y,playback?.closest);
+  ui.updatePins(gameStations,world,player,mode==='walk'||mode==='approach',memory);
+  world.update(t,dt,{act,selected,memory,inspect:inspecting,desk:['desk','diary','deskObject','epilogue'].includes(mode),opening:mode==='crossing'});
+  audio.tick();world.render(dt);
+  if(pendingPhoto!==null){
+    const picture=world.capture(),i=pendingPhoto;pendingPhoto=null;photos[i]=picture;
+    ui.picture(i,picture);world.desk.showPhoto(i,picture,t);
+  }
+  requestAnimationFrame(tick);
+}
+reset();ui.ready();performance.mark('ghost-light:desk-ready');requestAnimationFrame(tick);
+
+if(query.has('qa'))Object.defineProperty(window,'ghostLightQA',{value:()=>({
+  act,phase:mode,timeInPhase:age,source:rig.source,clip:rig.clip.name,wrist:rig.wrist.name,fallbackReason:rig.fallbackReason??'',locale:ui.locale,
+  models:Object.keys(props).filter(k=>props[k]),memory:[...memory],fractions:[coverage(gameState.mirror),gameState.radio.hold,coverage(gameState.photo,.82)],
+  station:inspecting,tool:game?.snapshot()??null,frequency:gameState.radio.value,photos:photos.map(p=>p&&[p.width,p.height]),lastCapturePhase,
+  desk:{clock:world.desk.clock,spread:world.desk.spread},
+  feet:player.position.toArray(),eye:player.eye,yaw:player.yaw,moving:player.moving,kneeling:kneelHeld,nearKid:nearKid(),kid:blocking.child.floor.toArray(),
+  hand:hand.toArray(),grip:rig.grip.getWorldPosition(new THREE.Vector3()).toArray(),lamp:lampMode,lanternBase:lantern.group.position.toArray(),trayHeight,
+  particleCount:sparks.count,particleSource:sparks.sourceMeshes,figureMode:sparks.mode,rigPosition:rig.root.position.toArray(),
+  playerSocket:socket.toArray(),door:world.doorFactor,passable:world.passable,mark:selected.id,
+  marks:blocking.marks.map(m=>({id:m.id,kind:m.kind,position:m.floor.toArray(),distance:Math.sqrt(pathDistanceSq(blocking.cue1,m.socket)),projection:world.project(m.floor)})),
+  anchors:[blocking.cue1,blocking.cue2].map(c=>({time:c.anchor.t,position:c.anchor.wrist.toArray()})),attempts:stats.map(o=>({...o})),
+  camera:{position:camera.position.toArray(),fov:camera.fov},stageCheck:check,renderer:{...world.renderer.info.memory},firstInteractiveMs:performance.getEntriesByName('ghost-light:desk-ready')[0]?.startTime
+})});

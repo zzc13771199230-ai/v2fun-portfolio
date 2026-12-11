@@ -10,7 +10,7 @@ import { label, radial, seeded } from './art.js';
 import { HIT_RADIUS } from './motion.js';
 
 const amber=0xF2C46D, hit=0xFFE3A3, cool=0x6E7A99;
-const vignette={
+export const vignette={
   uniforms:{tDiffuse:{value:null},grain:{value:.025},opening:{value:0},clock:{value:0}},
   vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader:`uniform sampler2D tDiffuse; uniform float clock, grain, opening; varying vec2 vUv;
@@ -52,7 +52,7 @@ function glazeBulb(model, bulb){
   return materials;
 }
 
-function makeLantern(scene,prop,brass,glowMap) {
+export function makeLantern(scene,prop,brass,glowMap) {
   const group=new THREE.Group();group.name='Ghost light';scene.add(group);
   const provided=prop&&fitModel(prop,{height:.38,width:.22,depth:.20});
   const height=provided ? .38 : .325;
@@ -86,7 +86,7 @@ function makeLantern(scene,prop,brass,glowMap) {
   return {group,height,handle,filament,sprite,light,emissiveMats};
 }
 
-function makeStand(scene,prop,room,minY) {
+export function makeStand(scene,prop,room,minY) {
   const group=new THREE.Group();group.name='Lantern stand';scene.add(group);
   const height=Math.max(.09,minY);
   const provided=prop&&fitModel(prop,{height,width:.36,depth:.36});

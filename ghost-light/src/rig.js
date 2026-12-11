@@ -50,7 +50,8 @@ async function loadGLB(path) {
 
 export async function loadProps(manifest) {
   const enabled=Array.isArray(manifest.enabledProps) ? manifest.enabledProps : [];
-  const results=await Promise.all(['lantern','pedestal','desk'].map(async key=>{
+  const keys=['lantern','pedestal','desk','radio','mirror','chair','trunk','turntable','clock'];
+  const results=await Promise.all(keys.map(async key=>{
     if (!enabled.includes(key)) return [key,null];
     try { return [key,(await loadGLB(manifest.assets?.[key])).scene]; }
     catch {return [key,null];}
