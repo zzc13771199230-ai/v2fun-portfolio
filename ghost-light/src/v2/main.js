@@ -70,7 +70,7 @@ function renderMissionCard(t){
   const box=document.createElement('div');box.className='mission-card';
   const h=document.createElement('h3');h.textContent=t('guideHead');
   const ol=document.createElement('ol');
-  for(const k of ['guideStep1','guideStep2','guideStep3','guideStep4']){const li=document.createElement('li');li.textContent=t(k);ol.append(li);}
+  for(const k of ['guideStep1','guideStep2','guideStep3']){const li=document.createElement('li');li.textContent=t(k);ol.append(li);}
   const keys=document.createElement('p');keys.className='keys';keys.textContent=t(touch?'guideControlsTouch':'guideControlsDesktop');
   box.append(h,ol,keys);return box;
 }
