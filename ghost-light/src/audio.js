@@ -119,7 +119,7 @@ export function stageAudio(){
     if(bgmBus)bgmBus.gain.setTargetAtTime(.22,now,.25);
     if(!radio){
       const hiss=context.createBufferSource(),bp=context.createBiquadFilter(),ng=gain(.0001),sg=gain(.0001);
-      bp.type='bandpass';bp.frequency.value=2200;bp.Q.value=.8;
+      bp.type='bandpass';bp.frequency.value=1150;bp.Q.value=1.6;
       hiss.buffer=noise;hiss.loop=true;hiss.connect(bp).connect(ng).connect(dry);hiss.start();
       // Warm major-7th vintage radio broadcast chord
       const waves=[notes.d4,notes.fs4,notes.a4].map((hz,i)=>{
@@ -131,8 +131,8 @@ export function stageAudio(){
       waves.at(-1).onended=()=>{for(const wave of waves)wave.disconnect();sg.disconnect();};
     }
     const delta=Math.abs(frequency-94.6);
-    radio.gains[0].gain.setTargetAtTime((.075*Math.min(1,delta/1.6)+.004),now,.06);
-    radio.gains[1].gain.setTargetAtTime(.095*Math.max(0,1-delta/.85),now,.09);
+    radio.gains[0].gain.setTargetAtTime((.016*Math.min(1,delta/1.8)+.001),now,.06);
+    radio.gains[1].gain.setTargetAtTime(.068*Math.max(0,1-delta/.90),now,.09);
   }
 
   function event(name){
@@ -143,7 +143,7 @@ export function stageAudio(){
       case 'step':case 'stageStep':breath(.020,.068,name==='step'?620:480,260,2);break;
       case 'wipe':breath(.018,.085,2000,1350,2);break;
       case 'kneel':breath(.026,.28,960,360,2.5);break;
-      case 'radio':tone(notes.a4,'sine',.038,0,.015,.85);breath(.022,.05,1800,900,3);break;
+      case 'radio':tone(notes.a4,'sine',.032,0,.015,.85);breath(.008,.04,1200,700,2.5);break;
       case 'clock':
         tone(notes.d5,'sine',.062,0,.02,2.6);tone(notes.a5,'sine',.024,.10,.02,1.9);break;
       case 'needle':

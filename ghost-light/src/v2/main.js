@@ -37,7 +37,7 @@ const interactor=createMemoryInteractor(rig,world.scene,world.glow);
 const audio=stageAudio(),shot=shots(camera,reduced);
 const gameStations=STATIONS.map(s=>({...s,marker:new THREE.Vector3(s.pos[0],s.pos[1]+.34,s.pos[2])}));
 const hallLimits=[0,1.5,-8.3],hallSpawn=[-.85,3.08],hallAim=[-.54,2.36,-2.82],stageLine=-5.32,up=new THREE.Vector3(0,1,0);
-const standSpot=new THREE.Vector3(),hand=new THREE.Vector3(),grasp=new THREE.Vector3(),palmPos=new THREE.Vector3(),bailTop=new THREE.Vector3(),socket=new THREE.Vector3();
+const standSpot=new THREE.Vector3(),hand=new THREE.Vector3(),grasp=new THREE.Vector3(),palmPos=new THREE.Vector3(),bailTop=new THREE.Vector3(),socket=new THREE.Vector3(),holdTip=new THREE.Vector3();
 const lampGoal=new THREE.Vector3(),lampPos=new THREE.Vector3(),lampStart=new THREE.Vector3(),lampHandle=new THREE.Vector3();
 const viewDirection=new THREE.Vector3(),viewRight=new THREE.Vector3();
 const trayHeight=world.tray;
@@ -45,7 +45,7 @@ const childAim=[blocking.stage.base.x-.015,1.06,blocking.stage.base.z-.12];
 const nearKid=()=>player.position.distanceToSquared(blocking.child.floor)<=.35**2;
 let act=0,mode='desk',age=0,t=0,selected=blocking.initial,diaryMode='first',inspecting='',currentStation=null;
 let memory=[false,false,false],photos=[null,null,null,null],gameState=stationProgress(),game=null,pendingPhoto=null;
-let avatarT=blocking.cue1.play[0],replay=null,playback=null,standReplay=null,waiting=0,outcome='',outcomeAge=0;
+let avatarT=blocking.cue1.play[0],replay=null,playback=null,standReplay=null,waiting=0,outcome='',outcomeAge=0,stageOffered=false,stagePoseT=blocking.cue2.play[0];
 let guide=false,check=false,freeStage=false,nearLast=false,kneelHeld=false,finalAvailable=false,stats=[],gesture=null;
 let lampMode='off',previousLamp='off',lampTravel=1,acrossStageLine=false,collectionShot='',introCount=0,memoryStartT=0,memorySpotCfg=null;
 let soundEnabled=false,lastCapturePhase='';
@@ -267,7 +267,7 @@ function takeStage(){
 function finishCrossing(){
   movePerformer(rig,blocking.stage,blocking.cue2.play[0]);previousLamp='off';lampMode='hand';
   player.set(.07,.43,[0,1.38,-10.5]);player.view(camera);camera.fov=55;camera.updateProjectionMatrix();
-  acrossStageLine=false;transition('stage',3);waiting=0;nearLast=false;outcome='';guide=false;ui.help(touch?'touchHelp':'walkHelp');
+  acrossStageLine=false;transition('stage',3);waiting=.22;stageOffered=false;stagePoseT=blocking.cue2.play[0];nearLast=false;outcome='';guide=false;ui.help(touch?'touchHelp':'walkHelp');
 }
 function walkOntoStage(){if(mode==='stage'){audible();player.go(.34,-6.12,()=>{player.lookAt(...hallLimits);refreshRail();},{routeAround:true});}}
 function walkToKid(){if(mode!=='stage')return;audible();const m=blocking.child.floor;player.go(m.x,m.z,()=>player.lookAt(...childAim),{routeAround:true});}
@@ -287,22 +287,39 @@ function stageTick(dt){
   if(near!==nearLast){nearLast=near;refreshRail();syncObjective();if(near)ui.say('hold','note');}
   ui.kneel(near,kneelHeld&&near);
   receiverSocket(player,blocking.child,socket);
-  if(player.position.z>-5.25)return;
-  if(!replay){
-    waiting-=dt;
-    if(waiting<=0){replay=new Replay(rig,blocking.cue2,socket);playback=null;}
+  // Stand completely still and serene while the player approaches across the stage (no repeating loops!).
+  if(!near){
+    replay=null;playback=null;stageOffered=false;waiting=.22;
+    stagePoseT=THREE.MathUtils.damp(stagePoseT,blocking.cue2.play[0],3.8,dt);
+    avatarT=stagePoseT;rig.pose(stagePoseT);
+    return;
   }
-  if(replay){
-    // Act 3's radius compares the wrist with the player's current hand height,
-    // including changes made after the replay started.
-    replay.socket.copy(socket);playback=replay.advance(dt,reduced);avatarT=playback.t;
-    if(playback.hit){record(2,playback,{height:socket.y,eye:player.eye,feet:player.position.toArray(),kneeling:kneelHeld});acceptLamp();return;}
-    if(playback.done){
-      record(2,playback,{height:socket.y,eye:player.eye,feet:player.position.toArray(),kneeling:kneelHeld});
-      replay=null;playback=null;waiting=.83;outcome='miss';outcomeAge=0;
-      if(near&&player.eye>1.39){ui.say('smaller','cool');audio.event('miss');}
-      else if(!near)ui.say('someone');
+  // Once the player reaches the old mark, extend the Ghost Light ONCE smoothly to the child's height,
+  // then hold steadily there (zero snapping back or looping) until the player kneels to meet his hand.
+  if(!stageOffered){
+    if(!replay){
+      waiting-=dt;
+      stagePoseT=THREE.MathUtils.damp(stagePoseT,blocking.cue2.play[0],4.5,dt);
+      avatarT=stagePoseT;rig.pose(stagePoseT);
+      if(waiting<=0){replay=new Replay(rig,blocking.cue2,socket);playback=null;}
+      return;
     }
+    replay.socket.copy(socket);playback=replay.advance(dt,reduced);avatarT=stagePoseT=playback.t;
+    if(playback.hit){record(2,playback,{height:socket.y,eye:player.eye,feet:player.position.toArray(),kneeling:kneelHeld});acceptLamp();return;}
+    if(playback.done||replay.time>=blocking.cue2.contact[1]){
+      record(2,playback,{height:socket.y,eye:player.eye,feet:player.position.toArray(),kneeling:kneelHeld});
+      replay=null;playback=null;stageOffered=true;outcome='miss';outcomeAge=0;
+      if(player.eye>1.39){ui.say('smaller','cool');audio.event('miss');}
+    }
+    return;
+  }
+  // Hold peacefully still at the child-height handover pose; lowering into real 15 cm hand contact completes the handover.
+  stagePoseT=THREE.MathUtils.damp(stagePoseT,blocking.cue2.anchor.t,4.5,dt);
+  avatarT=stagePoseT;rig.sample(stagePoseT,hand,holdTip);
+  const d=holdTip.distanceTo(socket);
+  if(d<=HIT_RADIUS){
+    record(2,{hit:true,hitTime:stagePoseT,closest:d},{height:socket.y,eye:player.eye,feet:player.position.toArray(),kneeling:kneelHeld});
+    acceptLamp();
   }
 }
 function acceptLamp(){
@@ -319,7 +336,7 @@ function returnToDesk(){
 function reset(){
   game?.dispose();game=null;audio.endRadio();audio.event('reset');inspectOff();interactor.hideSparkles();
   memory=[false,false,false];photos=[null,null,null,null];gameState=stationProgress();pendingPhoto=null;stats.length=0;guide=false;outcome='';
-  replay=null;standReplay=null;playback=null;selected=blocking.initial;standSpot.copy(selected.floor);pedestal.position.copy(standSpot);
+  replay=null;standReplay=null;playback=null;stageOffered=false;stagePoseT=blocking.cue2.play[0];selected=blocking.initial;standSpot.copy(selected.floor);pedestal.position.copy(standSpot);
   lampMode='off';previousLamp='off';lampTravel=1;kneelHeld=false;finalAvailable=false;freeStage=false;
   diaryMode='first';world.desk.setDiary(diaryMode,ui.locale);world.reset();ui.cover(false);ui.kneel(false,false);
   for(let i=0;i<4;i++){ui.picture(i,null);world.desk.showPhoto(i,null,t);}
@@ -489,9 +506,8 @@ function tick(now){
   }
   if(mode==='stage'){
     stageTick(dt);
-    if(mode==='stage'&&!replay)rig.pose(blocking.cue2.play[0]+.10*(.5+.5*Math.sin(t*1.2)));
     const nowAcross=player.position.z<=stageLine;
-    if(mode==='stage'&&nowAcross!==acrossStageLine){acrossStageLine=nowAcross;refreshRail();syncObjective();}
+    if(mode==='stage'&&nowAcross!==acrossStageLine){acrossStageLine=nowAcross;if(nowAcross&&!nearKid())ui.say('someone');refreshRail();syncObjective();}
   }
   if(mode==='final'){
     avatarT=Math.min(blocking.cue2.play[1],avatarT+dt*.36);rig.pose(avatarT);
@@ -521,7 +537,7 @@ function tick(now){
   rig.wrist.getWorldPosition(hand);
   const trackCue=act===3?2:1;
   viz.update(camera,{cue:trackCue,socket:act===3?mode==='stage'?socket:null:selected.socket,wrist:hand,
-    time:mode==='cue1'||mode==='stage'?playback?.t??null:null,visible:mode==='standby'||mode==='cue1',check:check&&(act===2||mode==='stage'),
+    time:mode==='cue1'?playback?.t??null:mode==='stage'?(stageOffered?stagePoseT:playback?.t??null):null,visible:mode==='standby'||mode==='cue1',check:check&&(act===2||mode==='stage'),
     guide:mode==='standby'&&guide,outcome:outcomeAge<2.0?outcome:''});
   const measuring=act===2||mode==='stage';
   ui.showEvidence(measuring);
