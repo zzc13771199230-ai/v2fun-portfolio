@@ -1,23 +1,62 @@
 import { seeded } from './art.js';
 
-const notes={d2:73.416,a2:110,d3:146.832,fs3:184.997,a3:220,cs4:277.183,d4:293.665,e4:329.628,fs4:369.994,a4:440,e5:659.255};
+const notes={
+  g2:98.00,a2:110.00,b2:123.47,cs3:138.59,d3:146.83,e3:164.81,fs3:185.00,g3:196.00,a3:220.00,b3:246.94,
+  cs4:277.18,d4:293.66,e4:329.63,fs4:369.99,g4:392.00,a4:440.00,b4:493.88,
+  cs5:554.37,d5:587.33,e5:659.25,fs5:739.99,a5:880.00
+};
+
+// Serene Satie / twilight-memory progression: Dmaj9 -> Gmaj7 -> Dmaj9/F# -> A6sus4 -> Gmaj7 -> Bm7 -> Em9 -> Aadd9
+const PROGRESSION=[
+  {pad:[notes.d3,notes.a3,notes.fs4], arp:[notes.d4,notes.a4,notes.fs4,notes.e4,notes.a4,notes.d5]},
+  {pad:[notes.g3,notes.b3,notes.fs4], arp:[notes.b3,notes.d4,notes.g4,notes.fs4,notes.d4,notes.b4]},
+  {pad:[notes.fs3,notes.a3,notes.e4], arp:[notes.a3,notes.d4,notes.fs4,notes.a4,notes.e4,notes.fs4]},
+  {pad:[notes.a2,notes.e3,notes.cs4], arp:[notes.e4,notes.a4,notes.b4,notes.a4,notes.e4,notes.cs5]},
+  {pad:[notes.g3,notes.d4,notes.b4],  arp:[notes.g4,notes.b4,notes.d5,notes.a4,notes.fs4,notes.d4]},
+  {pad:[notes.b2,notes.fs3,notes.d4], arp:[notes.d4,notes.fs4,notes.a4,notes.b4,notes.a4,notes.fs4]},
+  {pad:[notes.e3,notes.b3,notes.g4],  arp:[notes.e4,notes.g4,notes.b4,notes.fs4,notes.e4,notes.d4]},
+  {pad:[notes.a2,notes.e3,notes.b3],  arp:[notes.e4,notes.a4,notes.cs5,notes.b4,notes.a4,notes.e4]},
+];
 
 export function stageAudio(){
-  let context=null,master,dry,wet,noise,hum,allowed=true,started=false,motif=false,step=0,next=0,radio=null;
+  let context=null,master,bgmBus,dry,wet,noise,allowed=true,started=false,radio=null;
+  let bar=0,beat=0,nextNote=0,nextPad=0,climaxMode=false;
+
   function gain(value){const g=context.createGain();g.gain.value=value;return g;}
-  function tone(frequency,type,level,start,attack,release,{detune=0,lowpass=0}={}){
+
+  function tone(frequency,type,level,start,attack,release,{detune=0,lowpass=0,bus=null}={}){
     const osc=context.createOscillator(),env=gain(.0001);
     osc.type=type;osc.frequency.value=frequency;osc.detune.value=detune;
     const at=context.currentTime+start;
-    env.gain.setValueAtTime(.0001,at);env.gain.exponentialRampToValueAtTime(level,at+attack);
-    env.gain.exponentialRampToValueAtTime(.0001,at+attack+release);
-    osc.connect(env);env.connect(dry);env.connect(wet);
-    let filter;
-    if(lowpass){filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=lowpass;osc.disconnect();osc.connect(filter).connect(env);}
-    osc.start(at);osc.stop(at+attack+release+.02);
+    env.gain.setValueAtTime(.0001,at);
+    env.gain.exponentialRampToValueAtTime(Math.max(.0002,level),at+Math.max(.005,attack));
+    env.gain.exponentialRampToValueAtTime(.0001,at+Math.max(.005,attack)+release);
+    const target=bus||dry;
+    let node=osc;
+    let filter=null;
+    if(lowpass){
+      filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=lowpass;
+      node.connect(filter);node=filter;
+    }
+    node.connect(env);env.connect(target);env.connect(wet);
+    osc.start(at);osc.stop(at+attack+release+.05);
     osc.onended=()=>{osc.disconnect();env.disconnect();filter?.disconnect();};
   }
-  function breath(level,duration,from,to,q=2){
+
+  // Warm felt-piano / celesta hybrid voice: gentle fundamental + soft 2nd harmonic
+  function feltNote(freq,start=0,level=.046,release=3.1){
+    tone(freq,'sine',level,start,.035,release,{lowpass:1700,bus:bgmBus});
+    tone(freq*2,'sine',level*.16,start,.02,release*.55,{detune:3,lowpass:2200,bus:bgmBus});
+  }
+
+  // Soft sunlit pad chord breathing gently beneath the melody
+  function softPad(freqs,dur=6.8,level=.015){
+    freqs.forEach((f,i)=>{
+      tone(f,'sine',level,0,1.9,dur,{detune:(i-1)*3.5,lowpass:950,bus:bgmBus});
+    });
+  }
+
+  function breath(level,duration,from,to,q=2.2){
     const src=context.createBufferSource(),env=gain(level),band=context.createBiquadFilter(),at=context.currentTime;
     src.buffer=noise;band.type='bandpass';band.Q.value=q;band.frequency.setValueAtTime(from,at);
     band.frequency.exponentialRampToValueAtTime(to,at+duration);
@@ -25,95 +64,134 @@ export function stageAudio(){
     src.connect(band).connect(env);env.connect(dry);env.connect(wet);src.start(at);src.stop(at+duration);
     src.onended=()=>{src.disconnect();band.disconnect();env.disconnect();};
   }
+
   function init(){
     const Audio=window.AudioContext||window.webkitAudioContext;
     if(!Audio)return false;
     context=new Audio();
-    master=gain(.65);dry=gain(.80);wet=gain(.22);
+    master=gain(.70);dry=gain(.76);wet=gain(.34);bgmBus=gain(1);
     const convolver=context.createConvolver(),compressor=context.createDynamicsCompressor();
-    dry.connect(master);wet.connect(convolver).connect(master);master.connect(compressor).connect(context.destination);
-    const len=Math.floor(context.sampleRate*2.9), rand=seeded(3120);
+    bgmBus.connect(dry);dry.connect(master);wet.connect(convolver).connect(master);master.connect(compressor).connect(context.destination);
+
+    // Lush warm hall reverb tail (3.2s smooth exponential decay)
+    const len=Math.floor(context.sampleRate*3.2),rand=seeded(3120);
     const impulseBuffer=context.createBuffer(2,len,context.sampleRate);
     for(let ch=0;ch<2;ch++){
       const impulse=impulseBuffer.getChannelData(ch);
-      for(let i=0;i<len;i++)impulse[i]=(rand()*2-1)*(1-i/len)**3.8;
+      for(let i=0;i<len;i++)impulse[i]=(rand()*2-1)*(1-i/len)**3.4;
     }
     convolver.buffer=impulseBuffer;
+
+    // Soft filtered noise buffer used only for brush/footstep/radio static SFX (no oppressive drone!)
     noise=context.createBuffer(1,len,context.sampleRate);
     const data=noise.getChannelData(0);for(let i=0;i<len;i++)data[i]=rand()*2-1;
-    const room=context.createBufferSource(),filter=context.createBiquadFilter();filter.type='lowpass';filter.frequency.value=235;
-    room.buffer=noise;room.loop=true;room.connect(filter).connect(gain(.013)).connect(dry);room.start();
-    hum=gain(.008);hum.connect(dry);
-    for(const [freq,level] of [[100,1],[200,.44],[300,.20]]){
-      const osc=context.createOscillator();osc.frequency.value=freq;osc.connect(gain(level)).connect(hum);osc.start();
-    }
+    nextNote=context.currentTime+.25;
+    nextPad=context.currentTime+.10;
     return true;
   }
+
   function engage(){
     if(!allowed)return false;
     try{
       if(!context&&!init())return false;
-      started=true;master.gain.setTargetAtTime(.65,context.currentTime,.035);
+      started=true;master.gain.setTargetAtTime(.70,context.currentTime,.06);
       context.resume().catch(()=>{});return true;
     }catch{return false;}
   }
+
   function toggle(){
-    if(started&&allowed){allowed=false;master.gain.setTargetAtTime(.0001,context.currentTime,.035);return false;}
+    if(started&&allowed){allowed=false;master.gain.setTargetAtTime(.0001,context.currentTime,.06);return false;}
     allowed=true;return engage();
   }
+
   function endRadio(){
     if(!radio)return;
     const now=context.currentTime;
-    for(const gain of radio.gains)gain.gain.setTargetAtTime(0,now,.027);
-    for(const n of radio.sources)n.stop(now+.12);
+    for(const g of radio.gains)g.gain.setTargetAtTime(0,now,.04);
+    for(const n of radio.sources)n.stop(now+.16);
     radio=null;
+    if(bgmBus)bgmBus.gain.setTargetAtTime(1,now,.35);
   }
+
   function tune(frequency){
     if(!context||!allowed)return;
+    const now=context.currentTime;
+    if(bgmBus)bgmBus.gain.setTargetAtTime(.22,now,.25);
     if(!radio){
       const hiss=context.createBufferSource(),bp=context.createBiquadFilter(),ng=gain(.0001),sg=gain(.0001);
-      bp.type='bandpass';bp.frequency.value=2460;bp.Q.value=.71;
+      bp.type='bandpass';bp.frequency.value=2200;bp.Q.value=.8;
       hiss.buffer=noise;hiss.loop=true;hiss.connect(bp).connect(ng).connect(dry);hiss.start();
-      const waves=[notes.d3,notes.fs3,notes.a3].map((hz,i)=>{
-        const osc=context.createOscillator();osc.type=i?'sine':'triangle';osc.frequency.value=hz;osc.connect(gain(.28-i*.052)).connect(sg);osc.start();return osc;
+      // Warm major-7th vintage radio broadcast chord
+      const waves=[notes.d4,notes.fs4,notes.a4].map((hz,i)=>{
+        const osc=context.createOscillator();osc.type='sine';osc.frequency.value=hz;
+        osc.connect(gain(.22-i*.04)).connect(sg);osc.start();return osc;
       });
       sg.connect(wet);sg.connect(dry);radio={sources:[hiss,...waves],gains:[ng,sg]};
       hiss.onended=()=>{hiss.disconnect();bp.disconnect();ng.disconnect();};
       waves.at(-1).onended=()=>{for(const wave of waves)wave.disconnect();sg.disconnect();};
     }
-    const delta=Math.abs(frequency-94.6),now=context.currentTime;
-    radio.gains[0].gain.setTargetAtTime((.11*Math.min(1,delta/1.5)+.006),now,.056);
-    radio.gains[1].gain.setTargetAtTime(.118*Math.max(0,1-delta/.83),now,.085);
+    const delta=Math.abs(frequency-94.6);
+    radio.gains[0].gain.setTargetAtTime((.075*Math.min(1,delta/1.6)+.004),now,.06);
+    radio.gains[1].gain.setTargetAtTime(.095*Math.max(0,1-delta/.85),now,.09);
   }
+
   function event(name){
-    if(name==='reset'||name==='second'||name==='final')motif=false;
-    if(name==='reveal'){motif=true;step=0;next=0;}
+    if(name==='reset')climaxMode=false;
     if(!context||!allowed)return;
     switch(name){
-      case 'place':breath(.058,.094,920,435,4);tone(notes.d2,'sine',.061,0,.01,.11);break;
-      case 'step':case 'stageStep':breath(.031,.078,name==='step'?633:455,227,2);tone(notes.d2,'sine',.027,0,.009,.065);break;
-      case 'wipe':breath(.024,.093,2135,1420,2);break;
-      case 'kneel':breath(.044,.35,1173,299,3);break;
-      case 'radio':tone(160,'sine',.043,0,.009,.038);breath(.041,.05,2040,807,4);break;
-      case 'clock':tone(587.33,'sine',.081,0,.025,2.30);tone(880,'sine',.028,.08,.026,1.58);break;
-      case 'needle':breath(.064,.86,3290,1670,2);motif=true;next=context.currentTime+.9;step=0;break;
-      case 'miss':tone(notes.d2,'triangle',.088,0,.042,1.57);breath(.035,.60,1420,420,2);break;
+      case 'place':breath(.032,.075,860,460,3);tone(notes.d3,'sine',.036,0,.01,.14,{lowpass:900});break;
+      case 'step':case 'stageStep':breath(.020,.068,name==='step'?620:480,260,2);break;
+      case 'wipe':breath(.018,.085,2000,1350,2);break;
+      case 'kneel':breath(.026,.28,960,360,2.5);break;
+      case 'radio':tone(notes.a4,'sine',.038,0,.015,.85);breath(.022,.05,1800,900,3);break;
+      case 'clock':
+        tone(notes.d5,'sine',.062,0,.02,2.6);tone(notes.a5,'sine',.024,.10,.02,1.9);break;
+      case 'needle':
+        breath(.025,.45,2600,1400,2);
+        [notes.d4,notes.fs4,notes.a4,notes.d5].forEach((f,i)=>feltNote(f,i*.22,.042,3.4));
+        break;
+      case 'miss':
+        // Gentle, forgiving muted wooden sigh (never harsh or ominous)
+        tone(notes.e4,'sine',.038,0,.025,.85,{lowpass:950});
+        tone(notes.d4,'sine',.030,.18,.03,1.05,{lowpass:850});
+        break;
       case 'contact':
-        hum.gain.setTargetAtTime(.014,context.currentTime,.4);
-        [notes.d4,notes.fs4,notes.a4,notes.e5].forEach((f,i)=>tone(f,'triangle',.038,i*.06,.036,2.45,{detune:i-2}));break;
-      case 'reveal':breath(.045,2.35,245,155,5);break;
+        [notes.d4,notes.fs4,notes.a4,notes.e5].forEach((f,i)=>feltNote(f,i*.09,.044,3.2));
+        break;
+      case 'reveal':
+        breath(.024,1.6,520,260,3);
+        [notes.d4,notes.a4,notes.d5,notes.fs5].forEach((f,i)=>feltNote(f,i*.18,.045,3.8));
+        break;
       case 'final':
-        breath(.048,2.53,265,160,6);
-        [notes.d2,notes.a2].forEach((f,i)=>tone(f,'sawtooth',.052,i*.11,2.7,3.31,{lowpass:630,detune:i*4-2}));
-        [notes.d3,notes.fs3,notes.a3,notes.cs4].forEach((f,i)=>tone(f,'sine',.031,i*.11,3.6,3.07));break;
-      case 'reset':hum.gain.setTargetAtTime(.008,context.currentTime,.4);break;
+        climaxMode=true;
+        softPad([notes.d3,notes.a3,notes.d4,notes.fs4,notes.a4],7.5,.020);
+        [notes.d4,notes.fs4,notes.a4,notes.cs5,notes.d5,notes.e5,notes.fs5].forEach((f,i)=>feltNote(f,i*.24,.048,4.4));
+        break;
+      case 'reset':break;
     }
   }
+
   function tick(){
-    if(!context||!allowed||context.state!=='running'||!motif||context.currentTime<next)return;
-    const f=[notes.d4,notes.a3,notes.fs4,notes.e4][step++%4];
-    tone(f,'triangle',.035,.03,.022,1.7);next=context.currentTime+2.4;
+    if(!context||!allowed||context.state!=='running')return;
+    const now=context.currentTime;
+    const chord=PROGRESSION[bar%PROGRESSION.length];
+    if(now>=nextPad){
+      softPad(chord.pad,6.6,climaxMode?.018:.013);
+      nextPad=now+6.9;
+    }
+    if(now>=nextNote){
+      const freq=chord.arp[beat%chord.arp.length];
+      // Subtle expressive velocity curve for peaceful breathing phrasing
+      const vel=(beat===0?.044:beat===3?.038:.031)*(climaxMode?1.15:1);
+      feltNote(freq,.02,vel,3.3);
+      // Occasional delicate octave music-box sparkle on beat 4
+      if(beat===4&&bar%2===0)feltNote(freq*2,.06,.016,2.8);
+      beat++;
+      if(beat>=chord.arp.length){beat=0;bar++;}
+      nextNote=now+1.15;
+    }
   }
+
   return {engage,toggle,event,tick,tune,endRadio,visibility(hidden){
     if(!context)return;
     if(hidden)context.suspend().catch(()=>{});
