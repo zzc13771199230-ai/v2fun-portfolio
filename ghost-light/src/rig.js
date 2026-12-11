@@ -53,7 +53,15 @@ async function loadGLB(path) {
       if (attempt === 1) throw err;
     }
   }
-  return loader.parseAsync(buffer,new URL('./',url).href);
+  const parsed = await loader.parseAsync(buffer,new URL('./',url).href);
+  parsed.scene.traverse(node=>{
+    if(!node.isMesh||!node.geometry)return;
+    if(!node.geometry.attributes.normal)node.geometry.computeVertexNormals();
+    for(const mat of [].concat(node.material)){
+      if(mat&&mat.flatShading){mat.flatShading=false;mat.needsUpdate=true;}
+    }
+  });
+  return parsed;
 }
 
 export async function loadProps(manifest, onStep) {
@@ -142,6 +150,7 @@ function assemble({model,clip,extraClips=[],wrist}, options, source, performer='
   const offset=Array.isArray(options.lampLocalOffset)?options.lampLocalOffset:[0,0,0];
   grip.position.set(...offset).divide(worldScale);
   wrist.add(grip);
+  const palm=wrist.children.find(n=>n.isBone&&/middle1/i.test(n.name))??grip;
   const mixer=new THREE.AnimationMixer(model);
   const action=mixer.clipAction(clip);
   action.setLoop(THREE.LoopOnce,1); action.clampWhenFinished=true; action.play();
@@ -222,7 +231,7 @@ function assemble({model,clip,extraClips=[],wrist}, options, source, performer='
       }
     }
   }
-  return {root,model,wrist,grip,clip,clips:[clip.name,...extraActions.keys()],options,source,performer:String(performer??''),pose,poseClip,clipDuration,sample,look};
+  return {root,model,wrist,grip,palm,clip,clips:[clip.name,...extraActions.keys()],options,source,performer:String(performer??''),pose,poseClip,clipDuration,sample,look};
 }
 
 // A sampled support-foot correction is a global staging translation, not

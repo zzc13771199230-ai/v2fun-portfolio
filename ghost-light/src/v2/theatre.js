@@ -288,8 +288,8 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
   const pools=new THREE.PointLight(0xffb46b,3.1,4.1,2);pools.position.set(4.02,1.49,1.56);
   const memoryKey=new THREE.SpotLight(0xffe1b2,0,7.5,.58,.78,1.5);
   memoryKey.position.set(0,2.7,0);memoryKey.target.position.set(0,1.1,0);
-  const hearth=!low?new THREE.PointLight(0xedd4a3,2.1,3.5,2):null;
-  if(hearth){hearth.position.set(-4.13,1.79,-.60);scene.add(hearth);}
+  const hearth=!low?new THREE.PointLight(0xedd4a3,1.65,3.5,2):null;
+  if(hearth){hearth.position.set(-4.58,1.98,-.60);scene.add(hearth);}
   scene.add(deskLight,deskLight.target,hemi,moon,pools,memoryKey,memoryKey.target);
   const proxies=STATIONS.map(s=>{
     const proxy=new THREE.Mesh(new THREE.SphereGeometry(.46,10,8),new THREE.MeshBasicMaterial({visible:false}));
@@ -311,9 +311,9 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     const hallView=state.act===1&&!state.inspect;
     hemi.intensity=THREE.MathUtils.damp(hemi.intensity,hallView?1.28:.47,3.4,dt);
     if(state.act===3&&!state.desk&&opened>.95){
-      // Reuse the existing pool light so the finale adds no mobile light cost.
-      pools.color.setHex(0xFFC483);pools.position.set(.65,2.38,-11.30);pools.distance=8.2;
-      pools.intensity=finished?8.1+Math.min(4.5,pastFinal*2.1):3.1;
+      // Reuse the existing pool light in front/above the performer so his face and hands get warm stage key lighting.
+      pools.color.setHex(0xFFC483);pools.position.set(.45,2.55,-6.95);pools.distance=9.2;
+      pools.intensity=finished?8.1+Math.min(4.5,pastFinal*2.1):4.2;
     }else if(hallView){
       pools.position.set(-1.1,3.05,-1.62);pools.distance=4.1;
       pools.color.setHex(0xff986e);pools.intensity=12;
@@ -330,7 +330,7 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     if(state.memorySpot){
       memoryKey.position.set(...state.memorySpot.pos);
       memoryKey.target.position.set(...state.memorySpot.target);
-      memoryKey.intensity=THREE.MathUtils.damp(memoryKey.intensity,13.5,5,dt);
+      memoryKey.intensity=THREE.MathUtils.damp(memoryKey.intensity,8.8,5,dt);
     }else{
       memoryKey.intensity=THREE.MathUtils.damp(memoryKey.intensity,0,6,dt);
     }

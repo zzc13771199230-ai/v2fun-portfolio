@@ -58,11 +58,19 @@ export function makeLantern(scene,prop,brass,glowMap) {
   const height=provided ? .38 : .325;
   const handle=provided ? new THREE.Vector3(-.018,height,.025) : new THREE.Vector3(0,height,0);
   const bulb=provided ? new THREE.Vector3(-.018,.205,.017) : new THREE.Vector3(0,.158,.012);
-  let emissiveMats=new Set();
+  let emissiveMats=new Set(), bailMat=null;
   const metal=(geo,material,x,y,z)=>{
     const mesh=new THREE.Mesh(geo,material); mesh.position.set(x,y,z);mesh.castShadow=true;group.add(mesh);return mesh;
   };
-  if(provided){group.add(provided);emissiveMats=glazeBulb(provided,bulb);}
+  if(provided){
+    group.add(provided);
+    emissiveMats=glazeBulb(provided,bulb);
+    // Sleek brushed antique-brass bail reinforcement hugging the real GLB arch (top apex y = 0.377 <= 0.38)
+    // so the handle never vanishes into dark backgrounds yet never over-blooms in close-up finale.
+    bailMat=surface(0xD4AE66,{metalness:.54,roughness:.36,emissive:0xDF9C4A,emissiveIntensity:.16});
+    const bailArch=metal(new THREE.TorusGeometry(.050,.0045,10,28,Math.PI),bailMat,-.018,.327,.025);
+    bailArch.castShadow=false;
+  }
   else{
     metal(new THREE.CylinderGeometry(.073,.081,.025,30),brass,0,.013,0);
     metal(new THREE.CylinderGeometry(.032,.041,.036,24),brass,0,.041,0);
@@ -78,12 +86,50 @@ export function makeLantern(scene,prop,brass,glowMap) {
     const cage=metal(new THREE.TorusGeometry(.039,.0035,7,28),wire,0,.25,0);cage.rotation.x=Math.PI/2;
     metal(new THREE.TorusGeometry(.035,.005,8,26),brass,0,.283,0);
   }
+  // Dynamic physical braided golden-hemp carrying cord + hand wrap loop connecting
+  // the Stage Manager's closed palm/fingers directly into the lantern's top bail apex.
+  const cordGroup=new THREE.Group();cordGroup.name='Ghost light carrying cord';cordGroup.visible=false;scene.add(cordGroup);
+  const cordMat=surface(0xC99F5E,{roughness:.66,metalness:.18,emissive:0xDF9E4E,emissiveIntensity:.24});
+  const knotMat=surface(0xD8B46E,{roughness:.38,metalness:.56,emissive:0xE5A85C,emissiveIntensity:.26});
+  const handLoop=new THREE.Mesh(new THREE.TorusGeometry(.028,.0055,8,22),cordMat);
+  const cordStrand=new THREE.Mesh(new THREE.CylinderGeometry(.0048,.0054,1,8),cordMat);
+  const bailKnot=new THREE.Mesh(new THREE.SphereGeometry(.009,10,8),knotMat);
+  const handGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowMap,color:0xFFD596,transparent:true,opacity:.26,blending:THREE.AdditiveBlending,depthWrite:false}));
+  handGlow.scale.setScalar(.13);
+  cordGroup.add(handLoop,cordStrand,bailKnot,handGlow);
+  const _cUp=new THREE.Vector3(0,1,0),_cZ=new THREE.Vector3(0,0,1),_cDir=new THREE.Vector3(),_cMid=new THREE.Vector3(),_cAxis=new THREE.Vector3();
+  function updateCord(visible,wristWorld,palmWorld,bailApexWorld,boost=1){
+    cordGroup.visible=Boolean(visible);
+    if(!visible)return;
+    // Wrap the braided loop snugly around the closed palm/fingers
+    _cMid.lerpVectors(wristWorld,palmWorld,.64);
+    handLoop.position.copy(_cMid);
+    _cAxis.subVectors(palmWorld,wristWorld);
+    if(_cAxis.lengthSq()>1e-6)handLoop.quaternion.setFromUnitVectors(_cZ,_cAxis.normalize());
+    handGlow.position.copy(_cMid);
+    handGlow.material.opacity=.24*boost;
+    // Knot right on top of the brass bail crown
+    bailKnot.position.copy(bailApexWorld);
+    // Taut braided cord from palm grip directly to bail crown (always continuous, zero gap!)
+    _cDir.subVectors(bailApexWorld,_cMid);
+    const len=_cDir.length();
+    if(len>.006){
+      cordStrand.visible=true;
+      cordStrand.position.lerpVectors(_cMid,bailApexWorld,.5);
+      cordStrand.scale.set(1,len+.012,1);
+      cordStrand.quaternion.setFromUnitVectors(_cUp,_cDir.divideScalar(len));
+    }else{
+      cordStrand.visible=false;
+    }
+    cordMat.emissiveIntensity=.20+.12*boost;
+  }
+  function setBailGlow(v){if(bailMat)bailMat.emissiveIntensity=v;}
   const filament=new THREE.Mesh(new THREE.SphereGeometry(1,16,10).scale(.016,.028,.016),new THREE.MeshBasicMaterial({color:0xFFF1D6}));
   filament.position.copy(bulb);group.add(filament);
   const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:glowMap,color:0xFFC27A,transparent:true,opacity:.48,blending:THREE.AdditiveBlending,depthWrite:false}));
   sprite.scale.setScalar(.34);sprite.position.copy(filament.position);group.add(sprite);
   const light=new THREE.PointLight(0xFFB46B,1.5,3.7,2);light.position.copy(bulb);group.add(light);
-  return {group,height,handle,filament,sprite,light,emissiveMats};
+  return {group,height,handle,filament,sprite,light,emissiveMats,updateCord,setBailGlow};
 }
 
 export function makeStand(scene,prop,room,minY) {

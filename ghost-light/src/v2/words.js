@@ -41,7 +41,7 @@ const strings={
   radioBroadcast:['Lyric Radio, 94.6 FM. Curtain in five minutes. Stage management, standby.','这里是 Lyric 电台，九十四点六。五分钟后开幕。舞台监督，请就位。'],
   radioDone:['The ghost light hums. It has power again.','幽灵灯嗡地一声，又通上电了。'],
   photo:['Old photograph','老照片'],photoHint:['Bring it back with your light. Slowly sweep the beam across the print.','用你的光，让它显现出来。把光慢慢扫过照片。'],
-  photoAct:['Holding the ghost light low, he leans gently forward — remembering the child who used to meet his hand…','他低提幽灵灯微微俯身，像从前每一次彩排那样，温柔地把光递向孩子的高度……'],
+  photoAct:['He gazes warmly at the 1989 photograph, gently tracing the frame as he remembers the child who met his hand…','他凝望墙上 1989 年的老照片，轻轻抚过木框边缘，仿佛又看见当年踮脚接灯的孩子……'],
   photoDone:['He knelt so I could reach it. I was this tall.','他总是跪下来，好让我够得着。那时候我就这么高。'],
   photoMark:['My mark was never in this room. It was out there, on the stage.','我的位置从来不在这间屋子里。它在外面，在舞台上。'],
   pending:['Following the marks…','沿着标记走过去……'],recenter:['Stand by','回到灯台'],

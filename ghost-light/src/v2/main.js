@@ -7,6 +7,7 @@ import { DESK_VIEW,DESK_AIM } from './desk.js';
 import { createWalker,shots } from './walker.js';
 import { movePerformer,receiverSocket,stageMarks } from './marks.js';
 import { contactViz,memoryFigure } from './memory-figure.js';
+import { MEMORY_STAGING,createMemoryInteractor } from './memory-interact.js';
 import { createMemoryTool,stationProgress,coverage } from './games.js';
 import { theatreHUD } from './hud.js';
 
@@ -32,10 +33,11 @@ try{blocking=stageMarks(rig,manifest);}catch(error){
 const app=document.getElementById('experience'),host=document.getElementById('stage');
 const world=buildTheatre({host,rig,blocking,models:props,low,reduced}),{camera,lantern,pedestal}=world;
 const sparks=memoryFigure(world.scene,rig,world.glow,low),viz=contactViz(world.scene,blocking,world.glow);
+const interactor=createMemoryInteractor(rig,world.scene,world.glow);
 const audio=stageAudio(),shot=shots(camera,reduced);
 const gameStations=STATIONS.map(s=>({...s,marker:new THREE.Vector3(s.pos[0],s.pos[1]+.34,s.pos[2])}));
 const hallLimits=[0,1.5,-8.3],hallSpawn=[-.85,3.08],hallAim=[-.54,2.36,-2.82],stageLine=-5.32,up=new THREE.Vector3(0,1,0);
-const standSpot=new THREE.Vector3(),hand=new THREE.Vector3(),grasp=new THREE.Vector3(),socket=new THREE.Vector3();
+const standSpot=new THREE.Vector3(),hand=new THREE.Vector3(),grasp=new THREE.Vector3(),palmPos=new THREE.Vector3(),bailTop=new THREE.Vector3(),socket=new THREE.Vector3();
 const lampGoal=new THREE.Vector3(),lampPos=new THREE.Vector3(),lampStart=new THREE.Vector3(),lampHandle=new THREE.Vector3();
 const viewDirection=new THREE.Vector3(),viewRight=new THREE.Vector3();
 const trayHeight=world.tray;
@@ -188,22 +190,18 @@ function recover(s){
   memory[s.photo]=true;audio.endRadio();audio.event(s.id==='radio'?'radio':'contact');
   if(game){game.dispose();game=null;}
   ui.dismiss();transition('memory');collectionShot=s.id;
-  // Crisp 3/4 medium-full hero staging (~2.15 m away) with dedicated warm spotlight so
-  // both the Stage Manager's detailed expression/gesture and the station prop read clearly.
-  const cfg=s.id==='mirror'
-    ?{pose:[-4.12,0,-.72],yaw:-.95,cam:[-2.25,1.44,-1.82],camEnd:[-2.50,1.42,-1.52],spot:[-2.6,2.75,-1.65]}
-    :s.id==='radio'
-      ?{pose:[4.06,0,2.04],yaw:-2.15,cam:[2.12,1.42,.88],camEnd:[2.40,1.40,1.10],spot:[2.55,2.75,1.05]}
-      :{pose:[4.26,0,-1.74],yaw:-1.45,cam:[2.22,1.40,-1.28],camEnd:[2.52,1.38,-1.52],spot:[2.55,2.75,-1.15]};
+  // Wide unobstructed side-3/4 camera (~3.1 m away) + zero-clipping stance facing straight into each prop,
+  // paired with live 2-bone arm IK (wipe mirror, tune radio knob, trace 1989 photo frame).
+  const cfg=MEMORY_STAGING[s.id]??MEMORY_STAGING.mirror;
   const cue=memoryClip(s);
-  memoryStartT=Math.max(cue.play[0],cue.anchor.t-1.55);
+  memoryStartT=blocking.cue1.play[0];
   avatarT=memoryStartT;
-  lampMode=s.id==='photo'?'hand':'off';
-  memorySpotCfg={pos:cfg.spot,target:[cfg.pose[0],1.14,cfg.pose[2]],end:cfg.camEnd};
+  lampMode='off';
+  memorySpotCfg={pos:cfg.spot,target:cfg.aim,end:cfg.camEnd};
   movePerformer(rig,{base:new THREE.Vector3(...cfg.pose),yaw:cfg.yaw},avatarT);
-  rig.poseClip(memoryClipName(s),0,false);
-  shot.move(cfg.cam,[cfg.pose[0],1.12,cfg.pose[2]],camera.aspect<.75?52:44,.82,()=>{
-    if(mode==='memory'&&memorySpotCfg)shot.move(memorySpotCfg.end,[cfg.pose[0],1.10,cfg.pose[2]],camera.aspect<.75?50:42,4.6);
+  interactor.apply(s.id,0,world);
+  shot.move(cfg.cam,cfg.aim,camera.aspect<.75?56:48,.85,()=>{
+    if(mode==='memory'&&memorySpotCfg)shot.move(memorySpotCfg.end,cfg.aim,camera.aspect<.75?54:46,4.8);
   });
   ui.say(s.id==='radio'?'radioAct':s.id==='photo'?'photoAct':'mirrorAct','note');
 }
@@ -218,7 +216,7 @@ function showMemoryPage(s,recovered){
 }
 function leaveInspection(){
   if(!['inspect','memory','memoryPage'].includes(mode))return;
-  ui.dismiss();inspectOff();lampMode='off';memorySpotCfg=null;
+  ui.dismiss();inspectOff();interactor.hideSparkles();lampMode='off';memorySpotCfg=null;
   if(memory.every(Boolean)){beginCueOne();return;}
   transition('leaving');
   const pos=[player.position.x,1.60,player.position.z],look=[0,1.06,-2.43];
@@ -319,7 +317,7 @@ function returnToDesk(){
   audible();transition('returning',3);ui.cover(true);ui.say('');lampMode='off';
 }
 function reset(){
-  game?.dispose();game=null;audio.endRadio();audio.event('reset');inspectOff();
+  game?.dispose();game=null;audio.endRadio();audio.event('reset');inspectOff();interactor.hideSparkles();
   memory=[false,false,false];photos=[null,null,null,null];gameState=stationProgress();pendingPhoto=null;stats.length=0;guide=false;outcome='';
   replay=null;standReplay=null;playback=null;selected=blocking.initial;standSpot.copy(selected.floor);pedestal.position.copy(standSpot);
   lampMode='off';previousLamp='off';lampTravel=1;kneelHeld=false;finalAvailable=false;freeStage=false;
@@ -331,10 +329,11 @@ function reset(){
 }
 function lampTick(dt){
   const show=lampMode!=='off';lantern.group.visible=show;
-  if(!show){previousLamp='off';return;}
+  if(!show){previousLamp='off';lantern.updateCord?.(false);return;}
   const yaw=rig.root.rotation.y-blocking.standbyYaw;
   lantern.group.rotation.y=yaw;
   lampHandle.copy(lantern.handle).applyAxisAngle(up,yaw);
+  const stageCarry=act===3&&lampMode==='hand';
   if(lampMode==='stand')lampGoal.copy(pedestal.position).y=trayHeight;
   else if(lampMode==='player'){
     camera.getWorldDirection(viewDirection);viewRight.crossVectors(viewDirection,up).normalize();
@@ -342,13 +341,30 @@ function lampTick(dt){
     // the performer. Keep it framed on both portrait and landscape screens.
     lampGoal.copy(camera.position).addScaledVector(viewDirection,.44).addScaledVector(viewRight,THREE.MathUtils.clamp(camera.aspect*.109,.071,.194));
     lampGoal.y=camera.position.y-.343;
-  }else{rig.grip.getWorldPosition(grasp);lampGoal.copy(grasp).sub(lampHandle);}
+  }else{
+    rig.grip.getWorldPosition(grasp);
+    lampGoal.copy(grasp).sub(lampHandle);
+    // In Act 3 stage handover (no pedestal clearance constraint), let the lantern hang naturally
+    // 5.5 cm below the closed palm on its taut braided golden carrying cord so hand-to-lantern contact is unmistakable.
+    if(stageCarry)lampGoal.y-=.055;
+  }
   if(previousLamp!==lampMode){lampStart.copy(lampPos);lampTravel=previousLamp==='off'?1:0;previousLamp=lampMode;}
   lampTravel=Math.min(1,lampTravel+dt/(lampMode==='player'?.34:.23));
   lampPos.lerpVectors(lampStart,lampGoal,THREE.MathUtils.smoothstep(lampTravel,0,1));lantern.group.position.copy(lampPos);
   const lit=lampMode==='stand'||lampMode==='player'||(act===3&&world.passable);
   const level=lit?1:memory[1]?.32:0;
-  const carried=lampMode==='player',approach=act===3&&lampMode==='hand';
+  const carried=lampMode==='player',approach=stageCarry;
+  // Keep the braided carrying cord & wrapped hand loop physically locked between his palm and the brass bail whenever carried.
+  if(lampMode==='hand'){
+    rig.wrist.getWorldPosition(hand);
+    rig.palm.getWorldPosition(palmPos);
+    bailTop.copy(lampPos).add(lampHandle);
+    lantern.updateCord?.(true,hand,palmPos,bailTop,approach?1.2:1.0);
+    lantern.setBailGlow?.(approach?.22:.18);
+  }else{
+    lantern.updateCord?.(false);
+    lantern.setBailGlow?.(carried?.04:.12);
+  }
   lantern.light.intensity=(carried?2.55:approach?4.85:.40+level*8.6)*(1+.027*Math.sin(t*3.23));
   lantern.filament.material.color.set(0xFFF1D6).multiplyScalar(carried?1.22:approach?1.63:.97+level*1.81);
   lantern.sprite.material.opacity=carried?.14:approach?.36:.33+level*.24;
@@ -452,12 +468,15 @@ function tick(now){
   }
   if(mode==='inspect')game?.tick(dt);
   if(mode==='memory'){
-    const clipName=memoryClipName(currentStation);
-    const clipT=age*.78;
-    const hasCustom=rig.poseClip(clipName,clipT,false);
-    if(!hasCustom){const cue=memoryClip(currentStation);avatarT=Math.min(cue.play[1],memoryStartT+clipT);rig.pose(avatarT);}
-    if(age>=2.65&&!photos[currentStation.photo]&&pendingPhoto===null){pendingPhoto=currentStation.photo;lastCapturePhase=`restored-${currentStation.id}`;}
-    if(age>=5.55)showMemoryPage(currentStation,true);
+    // Stationary grounded stance (zero foot drift into furniture) + live 2-bone arm IK touching each prop
+    rig.pose(blocking.cue1.play[0]+.06*(.5+.5*Math.sin(age*1.4)));
+    interactor.apply(currentStation.id,age,world);
+    if(age>=2.75&&!photos[currentStation.photo]&&pendingPhoto===null){pendingPhoto=currentStation.photo;lastCapturePhase=`restored-${currentStation.id}`;}
+    if(age>=5.85)showMemoryPage(currentStation,true);
+  }
+  if(mode==='memoryPage'){
+    rig.pose(blocking.cue1.play[0]+.04*(.5+.5*Math.sin(t*1.2)));
+    interactor.apply(currentStation.id,3.1,world);
   }
   if(mode==='standby')rig.pose(blocking.cue1.play[0]+.12*(.5+.5*Math.sin(t*1.2)));
   if(mode==='cue1')firstCueTick(dt);
