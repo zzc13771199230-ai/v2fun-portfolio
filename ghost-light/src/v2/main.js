@@ -179,7 +179,7 @@ function inspectStation(s){
     if(mode!=='inspect'||currentStation!==s)return;
     if(memory[s.photo]){showMemoryPage(s,false);return;}
     game=createMemoryTool(s.id,gameState,{onWin:()=>recover(s),onTune:f=>{world.setDial(f);audio.tune(f);},
-      onBrush:()=>audio.event('wipe'),locale:ui.locale,photoURL:PHOTO_URL});
+      onBrush:()=>audio.event('wipe'),onSnap:()=>audio.event('place'),locale:ui.locale,photoURL:PHOTO_URL});
     ui.show({title:s.id,body:`${s.id}Hint`,tool:game.root,station:s.id,onClose:leaveInspection});
   });
 }
