@@ -2,14 +2,36 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080a12"><meta name="description" content="Walk the empty Lyric Theatre, restore three memories, and take the last ghost light from the hand that remembers you.">
-<title>Ghost Light — The Last Rehearsal</title><link rel="icon" href="./assets/ghost-light.svg" type="image/svg+xml"><link rel="stylesheet" href="./styles-v2.css">
-<link rel="modulepreload" href="./vendor/three/build/three.module.js">
-<link rel="modulepreload" href="./src/v2/main.js">
-<link rel="modulepreload" href="./src/rig.js">
-<link rel="modulepreload" href="./src/v2/theatre.js">
+<title>Ghost Light — The Last Rehearsal</title><link rel="icon" href="./assets/ghost-light.svg" type="image/svg+xml"><link rel="stylesheet" href="./styles-v2.css?v=261">
+<link rel="modulepreload" href="./vendor/three/build/three.module.js?v=261">
+<link rel="modulepreload" href="./src/v2/main.js?v=261">
+<link rel="modulepreload" href="./src/rig.js?v=261">
+<link rel="modulepreload" href="./src/v2/theatre.js?v=261">
 <link rel="preload" href="./assets/manifest.json" as="fetch" crossorigin>
 <link rel="preload" href="./models/stage_manager.glb" as="fetch" crossorigin>
-<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+<script type="importmap">{
+  "imports": {
+    "three": "./vendor/three/build/three.module.js?v=261",
+    "three/addons/": "./vendor/three/examples/jsm/",
+    "./src/rig.js": "./src/rig.js?v=261",
+    "./src/scene.js": "./src/scene.js?v=261",
+    "./src/audio.js": "./src/audio.js?v=261",
+    "./src/motion.js": "./src/motion.js?v=261",
+    "./src/v2/main.js": "./src/v2/main.js?v=261",
+    "./src/v2/marks.js": "./src/v2/marks.js?v=261",
+    "./src/v2/games.js": "./src/v2/games.js?v=261",
+    "./src/v2/theatre.js": "./src/v2/theatre.js?v=261",
+    "./src/v2/words.js": "./src/v2/words.js?v=261",
+    "./src/v2/hud.js": "./src/v2/hud.js?v=261",
+    "./src/v2/walker.js": "./src/v2/walker.js?v=261",
+    "./src/v2/desk.js": "./src/v2/desk.js?v=261",
+    "./src/v2/memory-figure.js": "./src/v2/memory-figure.js?v=261",
+    "./src/v2/memory-interact.js": "./src/v2/memory-interact.js?v=261",
+    "./src/v2/mirror-tool.js": "./src/v2/mirror-tool.js?v=261",
+    "./src/v2/paper-tool.js": "./src/v2/paper-tool.js?v=261",
+    "./src/v2/paper.js": "./src/v2/paper.js?v=261"
+  }
+}</script>
 </head><body>
 <main id="experience" data-phase="loading" data-act="0">
   <div id="stage" aria-label="Interactive Lyric Theatre"></div><div class="vignette" aria-hidden="true"></div><div id="fade" aria-hidden="true"></div>
@@ -47,10 +69,13 @@ boot().catch(() => new Promise(r => setTimeout(r, 900)).then(boot)).catch(error=
     :/fetch|import|load|network|module/i.test(msg)
       ?'Network interrupted while loading the stage. Please reload.'
       :'The stage could not open. Check WebGL, then reload.';
+  const detail=document.createElement('small');
+  detail.style.cssText='color:#b3a38d;font-size:11px;max-width:460px;opacity:.8';
+  detail.textContent=msg.slice(0,180);
   const btn=document.createElement('button');
   btn.type='button';btn.textContent='Reload / 重新加载';
   btn.style.cssText='margin-top:14px;padding:8px 20px;color:#ffe2ac;border:1px solid #c5a77a';
   btn.onclick=()=>location.reload();
-  cover.replaceChildren(p,btn);
+  cover.replaceChildren(p,detail,btn);
 });
 </script></body></html>
