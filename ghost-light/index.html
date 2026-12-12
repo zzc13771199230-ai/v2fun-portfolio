@@ -36,10 +36,21 @@
   <noscript><div class="curtain">Ghost Light requires JavaScript and WebGL.</div></noscript>
 </main>
 <script type="module">
-import('./src/v2/main.js').catch(error=>{
+const boot = () => import('./src/v2/main.js');
+boot().catch(() => new Promise(r => setTimeout(r, 900)).then(boot)).catch(error=>{
   const cover=document.querySelector('#loading');
+  const msg=String(error?.message??error??'');
   if(new URLSearchParams(location.search).has('qa'))cover.dataset.error=String(error?.stack??error);
-  cover.replaceChildren(document.createElement('p'));
-  cover.firstChild.textContent=location.protocol==='file:'?'Serve this folder over HTTP to open Ghost Light.':'The stage could not open. Check WebGL, then reload.';
+  const p=document.createElement('p');
+  p.textContent=location.protocol==='file:'
+    ?'Serve this folder over HTTP to open Ghost Light.'
+    :/fetch|import|load|network|module/i.test(msg)
+      ?'Network interrupted while loading the stage. Please reload.'
+      :'The stage could not open. Check WebGL, then reload.';
+  const btn=document.createElement('button');
+  btn.type='button';btn.textContent='Reload / 重新加载';
+  btn.style.cssText='margin-top:14px;padding:8px 20px;color:#ffe2ac;border:1px solid #c5a77a';
+  btn.onclick=()=>location.reload();
+  cover.replaceChildren(p,btn);
 });
 </script></body></html>
