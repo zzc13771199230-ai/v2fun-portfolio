@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { loadManifest,loadProps,loadRig,releaseAssetDecoder,useFixture } from '../rig.js';
 import { HIT_RADIUS,Replay,pathDistanceSq } from '../motion.js';
 import { stageAudio } from '../audio.js';
-import { PHOTO_URL,STATIONS,buildTheatre } from './theatre.js';
+import { HAND_CORD_CLEARANCE,PHOTO_URL,STATIONS,buildTheatre } from './theatre.js';
 import { DESK_VIEW,DESK_AIM } from './desk.js';
 import { createWalker,shots } from './walker.js';
-import { movePerformer,receiverSocket,stageMarks } from './marks.js';
+import { STANDBY_SHOT,keepStandOnFloor,movePerformer,nearbyStandMark,receiverSocket,stageMarks,standSocket } from './marks.js';
 import { contactViz,memoryFigure } from './memory-figure.js';
 import { MEMORY_STAGING,createMemoryInteractor } from './memory-interact.js';
 import { createMemoryTool,stationProgress,coverage } from './games.js';
@@ -37,8 +37,9 @@ const interactor=createMemoryInteractor(rig,world.scene,world.glow);
 const audio=stageAudio(),shot=shots(camera,reduced);
 const gameStations=STATIONS.map(s=>({...s,marker:new THREE.Vector3(s.pos[0],s.pos[1]+.34,s.pos[2])}));
 const hallLimits=[0,1.5,-8.3],hallSpawn=[-.85,3.08],hallAim=[-.54,2.36,-2.82],stageLine=-5.32,up=new THREE.Vector3(0,1,0);
-const standSpot=new THREE.Vector3(),hand=new THREE.Vector3(),grasp=new THREE.Vector3(),palmPos=new THREE.Vector3(),bailTop=new THREE.Vector3(),socket=new THREE.Vector3(),holdTip=new THREE.Vector3();
-const lampGoal=new THREE.Vector3(),lampPos=new THREE.Vector3(),lampStart=new THREE.Vector3(),lampHandle=new THREE.Vector3();
+const standSpot=new THREE.Vector3(),standTarget=new THREE.Vector3(),standDragPoint=new THREE.Vector3(),hand=new THREE.Vector3(),grasp=new THREE.Vector3(),palmPos=new THREE.Vector3(),bailTop=new THREE.Vector3(),socket=new THREE.Vector3(),holdTip=new THREE.Vector3();
+const lampGoal=new THREE.Vector3(),lampPos=new THREE.Vector3(),lampStart=new THREE.Vector3(),lampHandle=new THREE.Vector3(),lampExit=new THREE.Vector3();
+const releaseForward=new THREE.Vector3(0,0,1).applyAxisAngle(up,blocking.stage.yaw);
 const viewDirection=new THREE.Vector3(),viewRight=new THREE.Vector3();
 const trayHeight=world.tray;
 const childAim=[blocking.stage.base.x-.015,1.06,blocking.stage.base.z-.12];
@@ -48,7 +49,7 @@ let memory=[false,false,false],photos=[null,null,null,null],gameState=stationPro
 let avatarT=blocking.cue1.play[0],replay=null,playback=null,standReplay=null,waiting=0,outcome='',outcomeAge=0,stageOffered=false,stagePoseT=blocking.cue2.play[0];
 let guide=false,check=false,freeStage=false,nearLast=false,kneelHeld=false,finalAvailable=false,stats=[],gesture=null;
 let lampMode='off',previousLamp='off',lampTravel=1,acrossStageLine=false,collectionShot='',introCount=0,memoryStartT=0,memorySpotCfg=null;
-let soundEnabled=false,lastCapturePhase='';
+let soundEnabled=false,lastCapturePhase='',standDrag=null,standHover=false;
 const collisions=()=>{
   const list=[...world.fixed];
   if(act>=2)list.push({x:pedestal.position.x,z:pedestal.position.z,radius:.257});
@@ -95,6 +96,7 @@ function syncObjective(){
 function audible(){soundEnabled=audio.engage();ui.setSound(soundEnabled);}
 function transition(name,nextAct=act){
   if(!['walk','stage'].includes(name))releasePointer();
+  if(name!=='standby'){standDrag=null;standHover=false;canvas.style.cursor='';}
   act=nextAct;mode=name;age=0;ui.phase(act,mode);refreshRail();syncObjective();
 }
 function action(id,onClick,options={}){return {id,onClick,...options};}
@@ -179,7 +181,7 @@ function inspectStation(s){
     if(mode!=='inspect'||currentStation!==s)return;
     if(memory[s.photo]){showMemoryPage(s,false);return;}
     game=createMemoryTool(s.id,gameState,{onWin:()=>recover(s),onTune:f=>{world.setDial(f);audio.tune(f);},
-      onBrush:()=>audio.event('wipe'),onSnap:()=>audio.event('place'),locale:ui.locale,photoURL:PHOTO_URL});
+      onSnap:kind=>audio.event(kind==='paper'?'paper':'hinge'),locale:ui.locale,photoURL:PHOTO_URL});
     ui.show({title:s.id,body:`${s.id}Hint`,tool:game.root,station:s.id,onClose:leaveInspection});
   });
 }
@@ -228,21 +230,39 @@ function beginCueOne(){
   avatarT=blocking.cue1.play[0];movePerformer(rig,blocking.hall,avatarT);
   outcome='';guide=false;ui.help('');lampMode='hand';previousLamp='off';
   transition('gather',2);ui.say('arrives');
-  shot.move([2.54,2.59,1.25],[-.21,.85,-2.59],camera.aspect<.75?57:40,2.35,standby);
+  standbyShot(2.35,standby);
+}
+function standbyShot(duration,after=null){
+  const portrait=camera.aspect<.9;
+  const fov=portrait?Math.max(STANDBY_SHOT.tall,THREE.MathUtils.radToDeg(2*Math.atan(.31/camera.aspect))):STANDBY_SHOT.wide;
+  shot.move(STANDBY_SHOT.position,STANDBY_SHOT.aim,Math.min(80,fov),duration,after);
 }
 function standby(){
   freeStage=false;player.stop();transition('standby',2);
-  shot.move([2.48,2.54,1.07],[-.22,.86,-2.64],camera.aspect<.75?57:41,.97);
-  if(outcome!=='miss')ui.say('blue','note');
+  standbyShot(.97);
+  if(outcome!=='miss')ui.say('standHint','note');
 }
 function chooseMark(m){
   if(mode!=='standby')return;
-  audible();selected=m;standSpot.copy(m.floor);ui.setSelected(m.id);audio.event('place');
+  audible();setStand(m.floor,m);audio.event('place');
+}
+function setStand(point,mark){
+  selected=mark;standSpot.copy(point);pedestal.position.copy(point);ui.setSelected(mark?.id??'');
+}
+function updateDrag(e,snap=false){
+  if(!standDrag||e.pointerId!==standDrag.id)return;
+  const point=world.onFloor(e.clientX,e.clientY);
+  if(!point)return;
+  keepStandOnFloor(point.add(standDrag.offset),blocking.hall.base,standDragPoint);
+  const mark=snap?nearbyStandMark(standDragPoint,blocking.marks):null;
+  if(snap){setStand(mark?.floor??standDragPoint,mark);if(mark)audio.event('place');}
+  else{standSpot.copy(standDragPoint);if(selected){selected=null;ui.setSelected('');}}
 }
 function playStand(){
-  if(mode!=='standby')return;
-  audible();player.stop();pedestal.position.copy(selected.floor);guide=false;outcome='';lampMode='hand';
-  standReplay=new Replay(rig,blocking.cue1,selected.socket);transition('cue1',2);ui.say('');
+  if(mode!=='standby'||standDrag)return;
+  audible();player.stop();guide=false;outcome='';lampMode='hand';
+  standSocket(pedestal.position,blocking.cue1,standTarget);
+  standReplay=new Replay(rig,blocking.cue1,standTarget);transition('cue1',2);ui.say('');
   shot.move([1.92,1.66,.96],[-.25,1.06,-2.23],camera.aspect<.75?52:39,.75);
 }
 function record(cue,result,extra={}){
@@ -253,7 +273,7 @@ function firstCueTick(dt){
   playback=standReplay.advance(dt,reduced);avatarT=playback.t;
   if(playback.hit&&outcome!=='hit'&&memory[1]){outcome='hit';outcomeAge=0;lampMode='stand';audio.event('contact');}
   if(!playback.done)return;
-  record(1,playback,{mark:selected.id});
+  record(1,playback,{mark:selected?.id??null,socket:standTarget.toArray()});
   standReplay=null;const result=playback;playback=null;
   if(!result.hit||!memory[1]){
     outcome='miss';outcomeAge=0;guide=true;audio.event('miss');standby();ui.say(result.hit?'noPower':'miss','cool');return;
@@ -361,13 +381,25 @@ function lampTick(dt){
   }else{
     rig.grip.getWorldPosition(grasp);
     lampGoal.copy(grasp).sub(lampHandle);
-    // In Act 3 stage handover (no pedestal clearance constraint), let the lantern hang naturally
-    // 5.5 cm below the closed palm on its taut braided golden carrying cord so hand-to-lantern contact is unmistakable.
-    if(stageCarry)lampGoal.y-=.055;
+    // A short visible carrying loop keeps the rigid lamp clear of the fingers
+    // in both acts. The stand surface is measured from the same suspension.
+    lampGoal.y-=HAND_CORD_CLEARANCE;
   }
-  if(previousLamp!==lampMode){lampStart.copy(lampPos);lampTravel=previousLamp==='off'?1:0;previousLamp=lampMode;}
-  lampTravel=Math.min(1,lampTravel+dt/(lampMode==='player'?.34:.23));
-  lampPos.lerpVectors(lampStart,lampGoal,THREE.MathUtils.smoothstep(lampTravel,0,1));lantern.group.position.copy(lampPos);
+  if(previousLamp!==lampMode){
+    lampStart.copy(lampPos);lampTravel=previousLamp==='off'?1:0;
+    if(lampMode==='player')lampExit.copy(lampStart).addScaledVector(releaseForward,.235);
+    previousLamp=lampMode;
+  }
+  lampTravel=Math.min(1,lampTravel+dt/(lampMode==='player'?.47:.23));
+  if(lampMode==='player'){
+    // Withdraw toward the receiving player before raising the lamp. A direct
+    // diagonal lift would carry the glass and cap back through the hand.
+    const forward=viewDirection.subVectors(lampGoal,lampExit).dot(releaseForward);
+    if(forward<0)lampGoal.addScaledVector(releaseForward,-forward);
+    if(lampTravel<.44)lampPos.lerpVectors(lampStart,lampExit,THREE.MathUtils.smoothstep(lampTravel,0,.44));
+    else lampPos.lerpVectors(lampExit,lampGoal,THREE.MathUtils.smoothstep(lampTravel,.44,1));
+  }else lampPos.lerpVectors(lampStart,lampGoal,THREE.MathUtils.smoothstep(lampTravel,0,1));
+  lantern.group.position.copy(lampPos);
   const lit=lampMode==='stand'||lampMode==='player'||(act===3&&world.passable);
   const level=lit?1:memory[1]?.32:0;
   const carried=lampMode==='player',approach=stageCarry;
@@ -434,8 +466,16 @@ document.addEventListener('mousemove',e=>{
   if(locked()&&['walk','stage'].includes(mode))player.drag(e.movementX,e.movementY,false);
 });
 canvas.addEventListener('pointerdown',e=>{
-  if(e.button!==0)return;
-  if(locked()){
+  if(e.button!==0||standDrag)return;
+  if(mode==='standby'&&world.pickStand(e.clientX,e.clientY)){
+    const floor=world.onFloor(e.clientX,e.clientY);
+    if(floor){
+      audible();player.stop();standHover=true;
+      standDrag={id:e.pointerId,offset:pedestal.position.clone().sub(floor),x:e.clientX,y:e.clientY,moved:false};
+      canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';return;
+    }
+  }
+  if(locked()){ 
     const s=nearbyStation();
     if(s){releasePointer();audible();inspectStation(s);}
     return;
@@ -443,6 +483,13 @@ canvas.addEventListener('pointerdown',e=>{
   gesture={id:e.pointerId,startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,drag:false};canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove',e=>{
+  if(standDrag?.id===e.pointerId){
+    if(standDrag.moved||Math.hypot(e.clientX-standDrag.x,e.clientY-standDrag.y)>3){standDrag.moved=true;updateDrag(e);}
+    return;
+  }
+  if(mode==='standby'&&!gesture&&e.pointerType==='mouse'){
+    standHover=world.pickStand(e.clientX,e.clientY);canvas.style.cursor=standHover?'grab':'';
+  }
   if(locked()||!gesture||gesture.id!==e.pointerId)return;
   const moved=Math.hypot(gesture.startX-e.clientX,gesture.startY-e.clientY);
   if(['walk','stage','approach'].includes(mode)||mode==='standby'&&freeStage){
@@ -454,9 +501,19 @@ canvas.addEventListener('pointermove',e=>{
   gesture.x=e.clientX;gesture.y=e.clientY;
 });
 canvas.addEventListener('pointerup',e=>{
+  if(standDrag?.id===e.pointerId){
+    if(standDrag.moved)updateDrag(e,true);
+    standDrag=null;standHover=world.pickStand(e.clientX,e.clientY);canvas.style.cursor=standHover?'grab':'';return;
+  }
   const down=gesture;gesture=null;if(down&&down.id===e.pointerId&&!down.drag&&Math.hypot(down.startX-e.clientX,down.startY-e.clientY)<10)pointerClick(e);
 });
-canvas.addEventListener('pointercancel',()=>{gesture=null;});
+function cancelGesture(){
+  gesture=null;
+  if(standDrag){standDrag=null;standHover=false;canvas.style.cursor='';standSpot.copy(pedestal.position);}
+}
+canvas.addEventListener('pointercancel',cancelGesture);
+canvas.addEventListener('lostpointercapture',cancelGesture);
+canvas.addEventListener('pointerleave',()=>{if(!standDrag){standHover=false;canvas.style.cursor='';}});
 const moveKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight']);
 window.addEventListener('keydown',e=>{
   if(e.target?.matches('input,textarea,select,#mirror-surface,#photo-surface'))return;
@@ -470,8 +527,8 @@ window.addEventListener('keydown',e=>{
   }
 });
 window.addEventListener('keyup',e=>{player.keys.delete(e.code);if(e.code==='Space')setKneel(false);});
-window.addEventListener('blur',()=>{player.keys.clear();setKneel(false);});
-window.addEventListener('resize',()=>{world.resize();if(mode==='desk'||mode==='epilogue')deskShot();});
+window.addEventListener('blur',()=>{player.keys.clear();cancelGesture();setKneel(false);});
+window.addEventListener('resize',()=>{world.resize();if(mode==='desk'||mode==='epilogue')deskShot();else if(mode==='standby'&&!freeStage)standbyShot(0);});
 let last=performance.now();document.addEventListener('visibilitychange',()=>{last=performance.now();audio.visibility(document.hidden);});
 
 function tick(now){
@@ -532,20 +589,24 @@ function tick(now){
   rig.look(awak,fadeMiss,fadeHit);
   sparks.update(t,{visible,check:check&&!stationView&&mode!=='crossing'&&mode!=='final',showcase:stationView,awake:awak,miss:fadeMiss,hit:fadeHit,dissolve:finale,
     stream:mode==='crossing'?Math.sin(Math.min(1,age/(reduced?1.45:2.85))*Math.PI):mode==='gather'?1-awak:0,reduced});
-  if(mode==='standby')pedestal.position.lerp(standSpot,1-Math.exp(-dt*13));
+  if(mode==='standby'&&standDrag){
+    pedestal.position.lerp(standSpot,1-Math.exp(-dt*24));keepStandOnFloor(pedestal.position,blocking.hall.base,pedestal.position);
+  }
   lampTick(dt);
   rig.wrist.getWorldPosition(hand);
   const trackCue=act===3?2:1;
-  viz.update(camera,{cue:trackCue,socket:act===3?mode==='stage'?socket:null:selected.socket,wrist:hand,
+  const liveStand=standSocket(pedestal.position,blocking.cue1,standDragPoint);
+  viz.update(camera,{cue:trackCue,socket:act===3?mode==='stage'?socket:null:liveStand,wrist:hand,
     time:mode==='cue1'?playback?.t??null:mode==='stage'?(stageOffered?stagePoseT:playback?.t??null):null,visible:mode==='standby'||mode==='cue1',check:check&&(act===2||mode==='stage'),
     guide:mode==='standby'&&guide,outcome:outcomeAge<2.0?outcome:''});
   const measuring=act===2||mode==='stage';
   ui.showEvidence(measuring);
-  if(check&&measuring)ui.evidence(trackCue,mode==='stage'?socket.y:selected.socket.y,playback?.closest);
+  if(check&&measuring)ui.evidence(trackCue,mode==='stage'?socket.y:liveStand.y,playback?.closest);
   ui.updatePins(gameStations,world,player,mode==='walk'||mode==='approach',memory);
   const nearSt=!touch&&mode==='walk'?nearbyStation():null;
   ui.setPrompt(nearSt?nearSt.id:null);
-  world.update(t,dt,{act,selected,memory,inspect:inspecting,desk:['desk','diary','deskObject','epilogue'].includes(mode),opening:mode==='crossing',memorySpot:stationView?memorySpotCfg:null});
+  world.update(t,dt,{act,selected,memory,inspect:inspecting,desk:['desk','diary','deskObject','epilogue'].includes(mode),opening:mode==='crossing',memorySpot:stationView?memorySpotCfg:null,
+    dragging:Boolean(standDrag?.moved),standHover,dragEnabled:mode==='standby'});
   audio.tick();world.render(dt);
   if(pendingPhoto!==null){
     const picture=world.capture(),i=pendingPhoto;pendingPhoto=null;photos[i]=picture;
@@ -557,13 +618,17 @@ reset();ui.ready();performance.mark('ghost-light:desk-ready');requestAnimationFr
 
 if(query.has('qa'))Object.defineProperty(window,'ghostLightQA',{value:()=>({
   act,phase:mode,timeInPhase:age,source:rig.source,clip:rig.clip.name,clips:rig.clips,wrist:rig.wrist.name,fallbackReason:rig.fallbackReason??'',locale:ui.locale,
-  models:Object.keys(props).filter(k=>props[k]),memory:[...memory],fractions:[coverage(gameState.mirror),gameState.radio.hold,coverage(gameState.photo,.82)],
+  models:Object.keys(props).filter(k=>props[k]),memory:[...memory],fractions:[coverage(gameState.mirror),gameState.radio.hold,coverage(gameState.photo)],
   station:inspecting,tool:game?.snapshot()??null,frequency:gameState.radio.value,photos:photos.map(p=>p&&[p.width,p.height]),lastCapturePhase,
   desk:{clock:world.desk.clock,spread:world.desk.spread},
   feet:player.position.toArray(),eye:player.eye,yaw:player.yaw,moving:player.moving,kneeling:kneelHeld,nearKid:nearKid(),kid:blocking.child.floor.toArray(),
   hand:hand.toArray(),grip:rig.grip.getWorldPosition(new THREE.Vector3()).toArray(),lamp:lampMode,lanternBase:lantern.group.position.toArray(),trayHeight,
   particleCount:sparks.count,particleSource:sparks.sourceMeshes,figureMode:sparks.mode,rigPosition:rig.root.position.toArray(),
-  playerSocket:socket.toArray(),door:world.doorFactor,passable:world.passable,mark:selected.id,
+  playerSocket:socket.toArray(),door:world.doorFactor,passable:world.passable,mark:selected?.id??null,
+  standPosition:pedestal.position.toArray(),standDragging:Boolean(standDrag?.moved),standDistance:Math.sqrt(pathDistanceSq(blocking.cue1,standSocket(pedestal.position,blocking.cue1))),
+  standProjection:world.project(pedestal.position.clone().setY(.065)),standFloorProjection:world.project(pedestal.position),
+  initialStand:{position:blocking.initial.floor.toArray(),distance:Math.sqrt(pathDistanceSq(blocking.cue1,blocking.initial.socket))},
+  standbySettled:mode==='standby'&&!shot.busy&&!freeStage,
   marks:blocking.marks.map(m=>({id:m.id,kind:m.kind,position:m.floor.toArray(),distance:Math.sqrt(pathDistanceSq(blocking.cue1,m.socket)),projection:world.project(m.floor)})),
   anchors:[blocking.cue1,blocking.cue2].map(c=>({time:c.anchor.t,position:c.anchor.wrist.toArray()})),attempts:stats.map(o=>({...o})),
   camera:{position:camera.position.toArray(),fov:camera.fov},stageCheck:check,renderer:{...world.renderer.info.memory},firstInteractiveMs:performance.getEntriesByName('ghost-light:desk-ready')[0]?.startTime

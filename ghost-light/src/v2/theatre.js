@@ -12,6 +12,7 @@ import { buildDesk,deskCookie } from './desk.js';
 import { movePerformer } from './marks.js';
 
 const Y=new THREE.Vector3(0,1,0);
+export const HAND_CORD_CLEARANCE=.086;
 export const PHOTO_URL=new URL('../../assets/backstage_photo.jpg',import.meta.url).href;
 const SKY_URL=new URL('../../assets/stage_backdrop.jpg',import.meta.url).href;
 export const STATIONS=[
@@ -274,9 +275,17 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
   const pinch=rig.grip.getWorldPosition(new THREE.Vector3());
   movePerformer(rig,blocking.stage,blocking.cue2.anchor.t);
   const receivingGrip=rig.grip.getWorldPosition(new THREE.Vector3());
-  const tray=pinch.y-lantern.height;
+  const tray=pinch.y-lantern.height-HAND_CORD_CLEARANCE;
   const pedestal=makeStand(scene,models.pedestal,{wallWood:plank,timber,brass},tray);
   pedestal.position.copy(blocking.initial.floor);
+  const standProxy=new THREE.Mesh(new THREE.BoxGeometry(.47,tray+.11,.47),new THREE.MeshBasicMaterial({visible:false}));
+  standProxy.position.y=tray*.5;pedestal.add(standProxy);
+  const standHalo=new THREE.Mesh(new THREE.PlaneGeometry(.81,.81),new THREE.MeshBasicMaterial({map:glow,color:0xEEAA55,
+    transparent:true,opacity:.23,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false}));
+  standHalo.rotation.x=-Math.PI/2;standHalo.position.y=.004;pedestal.add(standHalo);
+  const standRing=new THREE.Mesh(new THREE.RingGeometry(.312,.326,52),new THREE.MeshBasicMaterial({color:0xFFCD85,
+    transparent:true,opacity:.49,depthWrite:false,toneMapped:false}));
+  standRing.rotation.x=-Math.PI/2;standRing.position.y=.008;pedestal.add(standRing);
   scene.add(rig.root);
 
   const deskLightLevel=13;
@@ -325,7 +334,10 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     deskLight.intensity=THREE.MathUtils.damp(deskLight.intensity,state.desk?deskLightLevel:7.6,3.4,dt);
     const showMarks=state.act===2||state.opening;
     for(const m of blocking.marks){const item=markParts.get(m.id);item.group.visible=showMarks;
-      item.material.opacity=m===state.selected?.98:m.kind==='blue'?.72:.41;}
+      item.material.opacity=m===state.selected?.99:.77;}
+    standHalo.visible=standRing.visible=state.dragEnabled;
+    standHalo.material.opacity=state.dragging?.61:state.standHover?.42:.22+Math.sin(t*2.3)*.028;
+    standRing.material.opacity=state.dragging?.95:state.standHover?.76:.48;
     markParts.get('kid').group.visible=opened>=.99;
     if(state.memorySpot){
       memoryKey.position.set(...state.memorySpot.pos);
@@ -359,6 +371,10 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     const targets=kind==='desk'?desk.proxies:kind==='marks'?blocking.marks.map(m=>markParts.get(m.id).proxy):kind==='kid'?[markParts.get('kid').proxy]:proxies;
     return ray.intersectObjects(targets,false)[0]?.object.userData.id;
   }
+  function pickStand(x,y){
+    cast(x,y);pedestal.updateMatrixWorld(true);
+    return ray.intersectObject(standProxy,false).length>0;
+  }
   function onFloor(x,y){cast(x,y);return ray.ray.intersectPlane(flat,new THREE.Vector3());}
   function project(point){
     const bounds=host.getBoundingClientRect();temp.copy(point).project(camera);
@@ -377,6 +393,6 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
   function reset(){opened=0;door=false;finished=false;pastFinal=0;mirrorAge=0;rate=88;desk.finish(false);}
   function render(dt){if(composer)composer.render(dt);else renderer.render(scene,camera);}
   resize();
-  return {scene,renderer,camera,desk,fixed,markParts,lantern,pedestal,tray,pinch,receivingGrip,glow,resize,pick,onFloor,project,update,render,capture,open,finale,reset,
+  return {scene,renderer,camera,desk,fixed,markParts,lantern,pedestal,tray,pinch,receivingGrip,glow,resize,pick,pickStand,onFloor,project,update,render,capture,open,finale,reset,
     setDial(value){rate=value;},get doorFactor(){return opened;},get passable(){return opened>=.99&&door;}};
 }

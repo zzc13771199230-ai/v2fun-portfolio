@@ -1,12 +1,12 @@
-# Ghost Light: The Last Rehearsal · V2
+# Ghost Light: The Last Rehearsal · V2.6
 
 The Lyric is coming down tomorrow. Its stage manager's hands haven't forgotten their marks. Open his diary, recover three things the room still remembers, and take the last light from the hand that remembers you.
 
 ## Play the four acts
 
 1. **The desk.** Inspect the clock, record player, floor plan, glasses, and undeveloped prints. Open the rehearsal diary and choose **Go in**.
-2. **The rehearsal hall.** Drag to look, click/tap the floor to walk, or use **WASD / arrow keys**. Visit the three memories in any order: wipe the dressing mirror, find the radio signal and hold the dial there, and sweep your light across the old photograph.
-3. **The first cue.** The diary's blue-tape clue narrows the choices. Move the wooden stand, then call **GO**. The exact same transferred gesture can miss or meet the new placement.
+2. **The rehearsal hall.** Drag to look; use **WASD / arrow keys** on desktop or tap the floor to walk on touch. Visit the three memories in any order: align the folding mirror and raise its warm lights, hold the radio at its clear signal, and reassemble the photograph from six matching torn pieces.
+3. **The first cue.** The mirror's blue-tape clue points to three reference positions. Drag the stand freely across the floor, or choose a blue mark, then call **GO**. The same transferred gesture is checked against the stand's actual final position.
 4. **The stage.** Walk through the opened scenery, approach the old mark, and hold **Space** or **Kneel**. The higher standing hand misses; lowering the player's real 3D receiving point can meet the watchman's wrist. Return to the desk to see the four in-session photographs and the clock make midnight.
 
 The top controls switch **English / 中文**, audio, and **Stage Check**. Stage Check shows the actual PBR performer, skeleton, and wrist/target evidence during the cues. Sound starts only in response to input. The four photographs come from the running WebGL canvas and stay local to the session.
@@ -41,6 +41,6 @@ node tests/v2-motion.mjs
 python tests/v2-browser.py --chrome "C:\Program Files\Google\Chrome\Application\chrome.exe"
 ```
 
-The first three check pose/target behavior, the actual GLB and support-foot grounding, and gate, navigation, six-placement, and live kneeling rules. The last serves the build locally at a GitHub Pages-style subpath and follows the whole experience using the visible controls in desktop and mobile Chromium viewports. It checks bilingual UI, the three memories in different orders, real miss/hit results, the four canvas captures, and the epilogue/reset. Use `--screenshots <directory>` to save keyframes. The software-rendered check is not a performance benchmark or a physical-device certification.
+The first three check pose/target behavior, the actual GLB and support-foot grounding, six seam-matched polygons and mirror thresholds, and navigation with three reference marks, a live stand position, and a live kneeling height. The last serves the build locally at a GitHub Pages-style subpath and follows the whole experience using the visible controls in desktop and mobile Chromium viewports. It checks bilingual UI, the three memories in different orders, real miss/hit results, the four canvas captures, and the epilogue/reset. Use `--screenshots <directory>` to save keyframes. The software-rendered check is not a performance benchmark or a physical-device certification.
 
 Add `?qa` for the read-only `ghostLightQA()` snapshot. It exposes actual sources, station progress, collision/door state, feet and eye heights, wrist attempts, and capture state; it has no completion shortcut.

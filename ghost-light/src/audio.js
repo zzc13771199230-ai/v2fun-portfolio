@@ -141,7 +141,8 @@ export function stageAudio(){
     switch(name){
       case 'place':breath(.032,.075,860,460,3);tone(notes.d3,'sine',.036,0,.01,.14,{lowpass:900});break;
       case 'step':case 'stageStep':breath(.020,.068,name==='step'?620:480,260,2);break;
-      case 'wipe':breath(.018,.085,2000,1350,2);break;
+      case 'paper':breath(.022,.105,1960,760,1.4);tone(notes.d3,'sine',.011,0,.011,.052);break;
+      case 'hinge':breath(.046,.055,2500,1320,3.2);tone(notes.a3,'sine',.023,0,.007,.16);break;
       case 'kneel':breath(.026,.28,960,360,2.5);break;
       case 'radio':tone(notes.a4,'sine',.032,0,.015,.85);breath(.008,.04,1200,700,2.5);break;
       case 'clock':
