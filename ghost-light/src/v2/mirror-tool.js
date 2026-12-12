@@ -23,7 +23,7 @@ export function mirrorTool(state,onWin,onSnap,locale,photoURL){
   const plate=element('canvas');plate.width=W;plate.height=H;
   const p=plate.getContext('2d');
   const backdrop=p.createRadialGradient(257,139,28,258,143,311);
-  backdrop.addColorStop(0,'#3B2520');backdrop.addColorStop(.53,'#251813');backdrop.addColorStop(1,'#101016');
+  backdrop.addColorStop(0,'#4A2F26');backdrop.addColorStop(.53,'#2E1E18');backdrop.addColorStop(1,'#1A1412');
   p.fillStyle=backdrop;p.fillRect(0,0,W,H);
   const rand=seeded(881);
   for(let i=0;i<620;i++){
@@ -113,7 +113,9 @@ export function mirrorTool(state,onWin,onSnap,locale,photoURL){
   const bloom=bulbs.map(()=>0);
   function render(){
     const light=state.dimmer/100;
-    ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(plate,0,0);
+    ctx.setTransform(1,0,0,1,0,0);
+    // Bleed the backdrop a few pixels so a shivering frame never exposes the canvas edge.
+    ctx.drawImage(plate,-3,0,W+6,H);
     // A wing clicking flat gives the whole frame one tiny, damped shiver.
     const shiver=shake>.01?Math.sin(shakeT*64)*shake*1.5:0;
     ctx.setTransform(1,0,0,1,shiver,0);
@@ -123,8 +125,9 @@ export function mirrorTool(state,onWin,onSnap,locale,photoURL){
       {id:'centre',q:wing('centre',0),column:113,width:178,angle:0},
       {id:'right',q:wing('right',state.right),column:291,width:113,angle:state.right}];
     for(const {id,q,column,width,angle} of sections){
-      outline(q);ctx.lineJoin='round';ctx.strokeStyle='#170E0E';ctx.lineWidth=19;ctx.stroke();
-      ctx.strokeStyle='#694734';ctx.lineWidth=13;ctx.stroke();ctx.strokeStyle='#A68057';ctx.lineWidth=4;ctx.stroke();
+      // Warm walnut casing (never a black outline, so a moving wing has no dark frame).
+      outline(q);ctx.lineJoin='round';ctx.strokeStyle='#3A261A';ctx.lineWidth=19;ctx.stroke();
+      ctx.strokeStyle='#6B4A35';ctx.lineWidth=13;ctx.stroke();ctx.strokeStyle='#A68057';ctx.lineWidth=4;ctx.stroke();
       ctx.save();ctx.clip();ctx.fillStyle='#293743';ctx.fillRect(40,17,440,214);
       const offset=Math.sin(angle*Math.PI/180)*53;
       const yOffset=Math.sin(angle*Math.PI/180)*8;
@@ -135,7 +138,8 @@ export function mirrorTool(state,onWin,onSnap,locale,photoURL){
         const u=clamp(column+t*width+offset,0,reflecting.width-2);
         ctx.drawImage(reflecting,u,Math.max(0,yOffset),Math.min(2,reflecting.width-u),reflecting.height-Math.abs(yOffset),dst,top,1.24,bottom-top+.6);
       }
-      ctx.fillStyle=`rgba(25,36,61,${(.77-light*.74)+(id==='centre'?0:Math.abs(angle)*.0028)})`;ctx.fillRect(40,17,440,214);
+      // Folded wings dim only slightly, so a moving wing never reads as a dark panel.
+      ctx.fillStyle=`rgba(25,36,61,${(.70-light*.66)+(id==='centre'?0:Math.abs(angle)*.0009)})`;ctx.fillRect(40,17,440,214);
       const amber=ctx.createRadialGradient(260,97,14,260,118,252);
       amber.addColorStop(0,`rgba(255,203,133,${warmth*.30})`);amber.addColorStop(1,'#70432100');ctx.fillStyle=amber;ctx.fillRect(40,17,440,214);
       // Slow silvered-glass sheen that drifts across the bevelled surface.
@@ -145,9 +149,9 @@ export function mirrorTool(state,onWin,onSnap,locale,photoURL){
       if(sweep>=0){const x=31+sweep/.65*455,g=ctx.createLinearGradient(x-52,64,x+52,188);
         g.addColorStop(0,'#FFF2C700');g.addColorStop(.5,'#FFF2C771');g.addColorStop(1,'#FFF2C700');ctx.fillStyle=g;ctx.fillRect(40,17,440,214);}
       ctx.restore();
-      // Bevelled antique mirror edge: a dark inner lip, then a bright cut-glass catch-light.
-      outline(q);ctx.lineJoin='miter';ctx.strokeStyle='#120B0A99';ctx.lineWidth=7;ctx.stroke();
-      outline(q);ctx.strokeStyle=`rgba(233,210,164,${.26+warmth*.22})`;ctx.lineWidth=4.6;ctx.stroke();
+      // Bevelled antique mirror edge: a warm inner lip, then a bright cut-glass catch-light.
+      outline(q);ctx.lineJoin='round';ctx.strokeStyle='rgba(74,52,34,.55)';ctx.lineWidth=6;ctx.stroke();
+      outline(q);ctx.strokeStyle=`rgba(233,210,164,${.28+warmth*.22})`;ctx.lineWidth=4.2;ctx.stroke();
       outline(q);ctx.strokeStyle='#EBD2A976';ctx.lineWidth=1.3;ctx.stroke();
     }
     for(const [id,x] of [['left',LEFT],['right',RIGHT]]){

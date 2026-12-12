@@ -69,11 +69,12 @@ function beamTexture(){
   return paint(64,256,(ctx,w,h)=>{
     const img=ctx.createImageData(w,h),d=img.data;
     // Canvas row 0 is the window end (v=1): brightest there, dissolving toward the floor.
+    // Alpha fades to exactly zero on every edge so the sheet never shows a quad border.
     for(let y=0;y<h;y++){
-      const t=y/(h-1),along=Math.pow(1-t,1.3)*Math.min(1,.55+t*7);
+      const t=y/(h-1),along=Math.pow(1-t,1.3)*Math.min(1,.55+t*7)*Math.min(1,(1-t)*9);
       for(let x=0;x<w;x++){
         const u=(x/(w-1))*2-1,a=Math.max(0,Math.exp(-u*u*3.6)*(1-Math.abs(u)**3)*along),i=(y*w+x)*4;
-        d[i]=d[i+1]=d[i+2]=Math.round(255*a);d[i+3]=255;
+        d[i]=d[i+1]=d[i+2]=255;d[i+3]=Math.round(255*a);
       }
     }
     ctx.putImageData(img,0,0);
@@ -81,10 +82,12 @@ function beamTexture(){
 }
 // Slanted volumetric moonlight from the high left window, with stardust suspended in it.
 function moonShaft(scene,low,glow){
-  const from=new THREE.Vector3(-5.43,3.42,.5),to=new THREE.Vector3(-1.55,.004,-.42);
+  const from=new THREE.Vector3(-5.43,3.42,.5),to=new THREE.Vector3(-2.15,.004,1.15);
   const dir=to.clone().sub(from),len=dir.length();dir.normalize();
   const rig=new THREE.Group();rig.name='Moonlight shaft';rig.position.copy(from);
   rig.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),dir);scene.add(rig);
+  // Opaque alpha mask (white, alpha = intensity): additive blending must not read
+  // the colour channel, or the feathered border would show as a dark quad edge.
   const map=beamTexture(),sheets=[];
   for(let i=0;i<(low?2:3);i++){
     const mat=new THREE.MeshBasicMaterial({map,color:0x8FA9E6,transparent:true,opacity:.10,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,fog:false});
@@ -261,16 +264,18 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     {x:-2.6,z:-3.40,radius:.48},{x:2.64,z:-3.61,radius:.40},{x:-4.60,z:1.47,radius:.40},{x:4.54,z:-3.71,radius:.43}];
   for(const z of [-3,0,3]){
     for(const sign of [-1,1]){
-      // Recess the desk-side pier into the wall bay. Its former footprint was
-      // on the desk itself and visually split the overhead still life.
-      const x=z===3&&sign<0?-5.03:sign*3.50;
-      box(deck,.35,4.22,.35,x,2.11,z,timber);box(deck,.46,.115,.46,x,.057,z,plank);
-      box(deck,.44,.128,.44,x,4.08,z,timber);fixed.push({x,z,radius:.235});
+      // Recess the desk-side (z=3) and vanity-mirror-side (z=0) left piers into
+      // the wall bay so neither splits the desk still life nor sweeps a dark
+      // slab across the player's view while moving near the dressing mirror.
+      const x=z===3&&sign<0?-5.03:z===0&&sign<0?-5.18:sign*3.50;
+      const pz=z===0&&sign<0?-1.75:z;
+      box(deck,.35,4.22,.35,x,2.11,pz,timber);box(deck,.46,.115,.46,x,.057,pz,plank);
+      box(deck,.44,.128,.44,x,4.08,pz,timber);fixed.push({x,z:pz,radius:.235});
     }
     box(deck,10.95,.30,.35,0,4.25,z,timber,false);
   }
   for(const z of [-1.50,1.50])box(deck,9.15,.042,.042,0,3.74,z,dark,false);
-  const window=plane(deck,1.20,.80,-5.487,3.42,.5,new THREE.MeshBasicMaterial({color:0x526587,opacity:.67,transparent:true}),Math.PI/2);
+  const window=plane(deck,1.20,.80,-5.487,3.42,.5,new THREE.MeshBasicMaterial({color:0x526587,opacity:.67,transparent:true,depthWrite:false}),Math.PI/2);
   for(const j of [-.44,0,.44])box(deck,.036,.82,.033,-5.462,3.42,.5+j,timber,false);
   box(deck,.041,.038,1.23,-5.462,3.42,.50,timber,false);
 
@@ -293,9 +298,9 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
   // Pre-lit memory stations: each keeps a faint, unmistakable warm pool so the
   // eye is drawn to it before any task is solved.
   const beacons=[
-    halo(scene,glow,0xFFC98A,.30,.50,-5.0,1.99,-.60),
-    halo(scene,glow,0xFFC98A,.26,.34,-4.86,1.44,-.60),
-    floorGlow(scene,glow,0xFFB070,.62,.16,-4.52,-.60),
+    halo(scene,glow,0xFFC98A,.22,.22,-5.0,1.88,-.60),
+    halo(scene,glow,0xFFC98A,.18,.14,-4.92,1.35,-.60),
+    floorGlow(scene,glow,0xFFB070,.68,.20,-4.52,-.60),
     halo(scene,glow,0xFFB45E,.40,.46,4.66,.76,1.60),
     halo(scene,glow,0xFFC98A,.26,.40,4.76,.93,1.60),
     floorGlow(scene,glow,0xFFB070,.66,.17,4.30,1.60),
@@ -304,7 +309,7 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     floorGlow(scene,glow,0xFFB070,.70,.16,4.92,-1.80),
   ];
   const stationGlow=(memory)=>{
-    beacons[0].material.opacity=memory[0]?.10:.50;beacons[1].material.opacity=memory[0]?.10:.34;beacons[2].material.opacity=memory[0]?.06:.16;
+    beacons[0].material.opacity=memory[0]?.08:.22;beacons[1].material.opacity=memory[0]?.06:.14;beacons[2].material.opacity=memory[0]?.08:.20;
     beacons[3].material.opacity=memory[1]?.12:.46;beacons[4].material.opacity=memory[1]?.12:.40;beacons[5].material.opacity=memory[1]?.06:.17;
     beacons[6].material.opacity=memory[2]?.12:.42;beacons[7].material.opacity=memory[2]?.10:.22;beacons[8].material.opacity=memory[2]?.06:.16;
   };
@@ -320,10 +325,30 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
   const mirror=prop(deck,models.mirror,{height:1.81,width:1.03,depth:.55},[-5.0,0,-.6],Math.PI/2,g=>{
     box(g,.90,.72,.39,0,.36,0,timber);box(g,.77,1.13,.058,0,1.26,-.16,plank);box(g,.68,.95,.018,0,1.28,-.119,surface(0x5b615f,{metalness:.62,roughness:.4}));
   });
+  // The vanity's mirror glass is a dark metallic surface: under the hall's dim
+  // environment it renders as a black rectangle that flickers in and out as the
+  // player turns. Give it a soft studio reflection plus a faint warm self-colour
+  // so it always reads as a lit dressing mirror, never as a black frame.
+  mirror.traverse(o=>{
+    if(!o.isMesh)return;
+    for(const m of [].concat(o.material)){
+      if('envMapIntensity' in m)m.envMapIntensity=1.25;
+      if(m.emissive&&m.map){m.emissiveMap=m.map;m.emissive.set(0x7A6650);m.emissiveIntensity=.16;m.needsUpdate=true;}
+    }
+  });
   const bulbs=[];
-  for(let i=0;i<8;i++){
-    const m=new THREE.MeshBasicMaterial({color:0x88674a});
-    const p=point(mirror,new THREE.SphereGeometry(.033,12,9),m,i<4?-.415:.415,.95+i%4*.244,.189);bulbs.push(p);
+  if(models.mirror){
+    // Real V2Fun vanity_mirror.glb already has its own framed bulbs: nestle
+    // delicate additive warm glow halos onto its frame instead of floating spheres.
+    for(let i=0;i<8;i++){
+      const s=halo(mirror,glow,0xFFC58A,.095,.10,i<4?-.235:.235,1.03+i%4*.185,.02);
+      bulbs.push(s);
+    }
+  }else{
+    for(let i=0;i<8;i++){
+      const m=new THREE.MeshBasicMaterial({color:0x88674a});
+      const p=point(mirror,new THREE.SphereGeometry(.033,12,9),m,i<4?-.415:.415,.95+i%4*.244,.189);bulbs.push(p);
+    }
   }
   const standTrunk=prop(deck,models.trunk,{height:.537,width:.95,depth:.64},[4.8,0,1.6],-Math.PI/2,g=>{
     box(g,.89,.51,.58,0,.255,0,timber);box(g,.923,.05,.605,0,.51,0,plank);
@@ -489,7 +514,11 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     stageSet.visible=opened>.019;
     path.forEach((p,i)=>{p.visible=opened>.77&&!finished;p.material.opacity=(.22+.18*Math.sin(t*2-i*.31))*eased;});
     mirrorAge=state.memory[0]?mirrorAge+dt:0;
-    bulbs.forEach((b,i)=>b.material.color.set(0xFFC58A).multiplyScalar(mirrorAge>.08*Math.abs(3.5-i)?1.8:.22));
+    bulbs.forEach((b,i)=>{
+      const lit=mirrorAge>.08*Math.abs(3.5-i);
+      if(b.isSprite)b.material.opacity=lit?.62:.14;
+      else b.material.color.set(0xFFC58A).multiplyScalar(lit?1.8:.22);
+    });
     cueCard.visible=state.memory[0];photoMat.emissiveIntensity=state.memory[2]?.25:.10;
     stationGlow(state.memory);
     radioNeedle.position.x=THREE.MathUtils.lerp(-.144,.145,(rate-88)/20);
