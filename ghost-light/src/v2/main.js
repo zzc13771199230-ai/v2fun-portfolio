@@ -3,17 +3,20 @@ import { loadManifest,loadProps,loadRig,releaseAssetDecoder,useFixture } from '.
 import { HIT_RADIUS,Replay,pathDistanceSq } from '../motion.js';
 import { stageAudio } from '../audio.js';
 import { HAND_CORD_CLEARANCE,PHOTO_URL,STATIONS,buildTheatre } from './theatre.js';
-import { DESK_VIEW,DESK_AIM } from './desk.js';
+import { DESK_VIEW,DESK_AIM,DESK_LOOK } from './desk.js';
 import { createWalker,shots } from './walker.js';
 import { STANDBY_SHOT,keepStandOnFloor,movePerformer,nearbyStandMark,receiverSocket,stageMarks,standSocket } from './marks.js';
-import { contactViz,memoryFigure } from './memory-figure.js';
+import { contactViz,memoryFigure,closestReach } from './memory-figure.js';
 import { MEMORY_STAGING,createMemoryInteractor } from './memory-interact.js';
 import { createMemoryTool,stationProgress,coverage } from './games.js';
 import { theatreHUD } from './hud.js';
 
 const query=new URLSearchParams(location.search);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
+// Touch is decided by the primary pointer alone. Touch-screen laptops and headless
+// desktop Chrome both report maxTouchPoints>0 while still using mouse and keyboard,
+// so consulting it made desktop players see "Tap the floor to walk".
+const touch=matchMedia('(pointer: coarse)').matches;
 const low=matchMedia('(max-width: 740px)').matches||(touch&&matchMedia('(max-width: 1023px)').matches)||query.get('quality')==='low';
 const manifest=await loadManifest();
 const loadingText=document.querySelector('#loading p');
@@ -42,6 +45,8 @@ const lampGoal=new THREE.Vector3(),lampPos=new THREE.Vector3(),lampStart=new THR
 const releaseForward=new THREE.Vector3(0,0,1).applyAxisAngle(up,blocking.stage.yaw);
 const viewDirection=new THREE.Vector3(),viewRight=new THREE.Vector3();
 const trayHeight=world.tray;
+const missReach=new THREE.Vector3();
+const NEAR_RANGE=1.8;
 const childAim=[blocking.stage.base.x-.015,1.06,blocking.stage.base.z-.12];
 const nearKid=()=>player.position.distanceToSquared(blocking.child.floor)<=.35**2;
 let act=0,mode='desk',age=0,t=0,selected=blocking.initial,diaryMode='first',inspecting='',currentStation=null;
@@ -58,7 +63,7 @@ const collisions=()=>{
   if(act===3)list.push({x:blocking.stage.base.x,z:blocking.stage.base.z,radius:.106});
   return list;
 };
-const player=createWalker({obstacles:collisions,gate:()=>world.passable,stepSound:stage=>audio.event(stage?'stageStep':'step')});
+const player=createWalker({obstacles:collisions,gate:()=>world.passable,reduced,stepSound:stage=>audio.event(stage?'stageStep':'step')});
 let startLanguage=manifest.language;
 try{startLanguage=localStorage.getItem('ghost-light-language')??startLanguage;}catch{}
 const propCredit=manifest.propProvenance==='v2fun_ai_3d_modeling'&&Object.values(props).some(Boolean);
@@ -122,9 +127,13 @@ function refreshRail(){
 function deskShot(seconds=0,after=null,ending=mode==='epilogue'){
   const portrait=camera.aspect<1;
   const pos=[...DESK_VIEW],aim=[...DESK_AIM];
-  if(portrait){pos[0]+=.13;pos[1]+=.32;pos[2]+=.11;aim[0]+=.14;}
-  if(ending){pos[0]+=.14;aim[0]+=.16;}
-  const halfWidth=portrait?.29:.42;
+  // Portrait pulls back and widens so all six desk objects (including the reading
+  // glasses at the far left) stay inside the frame and remain tappable.
+  if(portrait){pos[0]+=.13;pos[1]+=.32;pos[2]+=.21;aim[0]+=.14;}
+  // The epilogue view tilts down and pulls back a little so the open diary and the four
+  // developed prints both clear the closing caption band on 16:9, 16:10 and portrait.
+  if(ending){pos[0]+=.14;pos[2]+=.20;aim[0]+=.16;aim[1]-=.20;}
+  const halfWidth=portrait?.38:.42;
   const fov=Math.max(39,THREE.MathUtils.radToDeg(2*Math.atan(halfWidth/camera.aspect)));
   shot.move(pos,aim,fov,seconds,after);
 }
@@ -132,12 +141,13 @@ function showDesk(next='desk'){
   ui.dismiss();inspectOff();ui.showAlbum(false);ui.help('');ui.showCredits(next==='epilogue');
   transition(next,next==='epilogue'?3:0);ui.say(next==='epilogue'?'final2':'deskHint',next==='epilogue'?'keyline':'note');
 }
-const deskLook={clock:[-4.104,.841,2.985],turntable:[-3.326,.807,3.006],plan:[-3.433,.772,3.233],polaroids:[-3.227,.775,3.502],glasses:[-4.171,.78,3.168]};
 function openObject(id){
   if(!['desk','epilogue'].includes(mode))return;
   audible();const back=mode;
   transition('deskObject');
-  const target=id==='polaroids'&&back==='epilogue'?[-3.43,.78,3.47]:(deskLook[id]??DESK_AIM);
+  // Aim points come from the desk itself, so the close-ups follow the staged props.
+  // In the epilogue the four prints fan out on the clear front-right apron.
+  const target=id==='polaroids'&&back==='epilogue'?DESK_LOOK.polaroidsEpilogue:(DESK_LOOK[id]??DESK_AIM);
   const view=[target[0]+.03,target[1]+.64,Math.min(4.23,target[2]+.50)];
   shot.move(view,target,41,.76,()=>{
     let tool=null;
@@ -154,7 +164,7 @@ function openObject(id){
 function openDiary(){
   if(mode!=='desk')return;
   audible();diaryMode='open';world.desk.setDiary(diaryMode,ui.locale);transition('diary',0);
-  shot.move([-3.81,1.58,3.91],[-3.84,.78,3.38],42,.65);
+  shot.move([DESK_LOOK.diary[0]+.03,DESK_LOOK.diary[1]+.80,DESK_LOOK.diary[2]+.53],DESK_LOOK.diary,42,.65);
   ui.say('');ui.show({title:'chapter',body:'diary',klass:'page',renderTool:renderMissionCard,actions:[action('enter',enterHall,{className:'key'})],
     onClose:()=>{ui.dismiss();diaryMode='first';world.desk.setDiary(diaryMode,ui.locale);transition('returning',0);deskShot(.64,()=>showDesk());}});
 }
@@ -276,7 +286,10 @@ function firstCueTick(dt){
   record(1,playback,{mark:selected?.id??null,socket:standTarget.toArray()});
   standReplay=null;const result=playback;playback=null;
   if(!result.hit||!memory[1]){
-    outcome='miss';outcomeAge=0;guide=true;audio.event('miss');standby();ui.say(result.hit?'noPower':'miss','cool');return;
+    outcome='miss';outcomeAge=0;guide=true;audio.event('miss');
+    // Remember the exact spot his real 61-bone right hand reached on this cue.
+    missReach.copy(closestReach(blocking.cue1,standTarget));
+    standby();ui.say(result.hit?'noPower':'miss','cool');return;
   }
   world.open(true);audio.event('reveal');transition('opening',2);ui.say('cueDone','note');
   shot.move([.08,1.82,.58],[0,1.59,-12],camera.aspect<.75?59:45,3.9);
@@ -304,7 +317,7 @@ function stageTick(dt){
   player.view(camera);
   const fov=near?(camera.aspect<.75?66:62):55;
   if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
-  if(near!==nearLast){nearLast=near;refreshRail();syncObjective();if(near)ui.say('hold','note');}
+  if(near!==nearLast){nearLast=near;refreshRail();syncObjective();if(near)ui.say(touch?'holdTouch':'hold','note');}
   ui.kneel(near,kneelHeld&&near);
   receiverSocket(player,blocking.child,socket);
   // Stand completely still and serene while the player approaches across the stage (no repeating loops!).
@@ -422,7 +435,7 @@ function lampTick(dt){
 }
 function nearbyStation(){
   if(mode!=='walk')return null;
-  let best=null,bestD=2.55;
+  let best=null,bestD=NEAR_RANGE;
   for(const s of gameStations){
     const d=Math.hypot(player.position.x-s.pos[0],player.position.z-s.pos[2]);
     if(d<bestD){best=s;bestD=d;}
@@ -550,7 +563,9 @@ function tick(now){
   }
   if(mode==='memoryPage'){
     rig.pose(blocking.cue1.play[0]+.04*(.5+.5*Math.sin(t*1.2)));
-    interactor.apply(currentStation.id,3.1,world);
+    // Keep the age past the end of the reach so the arm stays withdrawn and the
+    // radio needle stays on 94.6 while the recovered memory page is open.
+    interactor.apply(currentStation.id,6.2,world);
   }
   if(mode==='standby')rig.pose(blocking.cue1.play[0]+.12*(.5+.5*Math.sin(t*1.2)));
   if(mode==='cue1')firstCueTick(dt);
@@ -588,6 +603,7 @@ function tick(now){
   const awak=mode==='gather'?THREE.MathUtils.smoothstep(age,.08,2):1;
   rig.look(awak,fadeMiss,fadeHit);
   sparks.update(t,{visible,check:check&&!stationView&&mode!=='crossing'&&mode!=='final',showcase:stationView,awake:awak,miss:fadeMiss,hit:fadeHit,dissolve:finale,
+    backlight:act===3&&mode!=='crossing'?1:0,
     stream:mode==='crossing'?Math.sin(Math.min(1,age/(reduced?1.45:2.85))*Math.PI):mode==='gather'?1-awak:0,reduced});
   if(mode==='standby'&&standDrag){
     pedestal.position.lerp(standSpot,1-Math.exp(-dt*24));keepStandOnFloor(pedestal.position,blocking.hall.base,pedestal.position);
@@ -596,15 +612,16 @@ function tick(now){
   rig.wrist.getWorldPosition(hand);
   const trackCue=act===3?2:1;
   const liveStand=standSocket(pedestal.position,blocking.cue1,standDragPoint);
+  const reachAlpha=outcome==='miss'?THREE.MathUtils.smoothstep(outcomeAge,0,.30)*(1-THREE.MathUtils.smoothstep(outcomeAge,1.7,2.9)):0;
   viz.update(camera,{cue:trackCue,socket:act===3?mode==='stage'?socket:null:liveStand,wrist:hand,
     time:mode==='cue1'?playback?.t??null:mode==='stage'?(stageOffered?stagePoseT:playback?.t??null):null,visible:mode==='standby'||mode==='cue1',check:check&&(act===2||mode==='stage'),
-    guide:mode==='standby'&&guide,outcome:outcomeAge<2.0?outcome:''});
+    guide:mode==='standby'&&guide,outcome:outcomeAge<2.0?outcome:'',reach:outcome==='miss'&&act===2?missReach:null,reachAlpha});
   const measuring=act===2||mode==='stage';
   ui.showEvidence(measuring);
   if(check&&measuring)ui.evidence(trackCue,mode==='stage'?socket.y:liveStand.y,playback?.closest);
   ui.updatePins(gameStations,world,player,mode==='walk'||mode==='approach',memory);
-  const nearSt=!touch&&mode==='walk'?nearbyStation():null;
-  ui.setPrompt(nearSt?nearSt.id:null);
+  const nearSt=mode==='walk'?nearbyStation():null;
+  ui.setPrompt(nearSt?nearSt.id:null,touch);
   world.update(t,dt,{act,selected,memory,inspect:inspecting,desk:['desk','diary','deskObject','epilogue'].includes(mode),opening:mode==='crossing',memorySpot:stationView?memorySpotCfg:null,
     dragging:Boolean(standDrag?.moved),standHover,dragEnabled:mode==='standby'});
   audio.tick();world.render(dt);
@@ -621,6 +638,9 @@ if(query.has('qa'))Object.defineProperty(window,'ghostLightQA',{value:()=>({
   models:Object.keys(props).filter(k=>props[k]),memory:[...memory],fractions:[coverage(gameState.mirror),gameState.radio.hold,coverage(gameState.photo)],
   station:inspecting,tool:game?.snapshot()??null,frequency:gameState.radio.value,photos:photos.map(p=>p&&[p.width,p.height]),lastCapturePhase,
   desk:{clock:world.desk.clock,spread:world.desk.spread},
+  deskBoxes:world.desk.proxies.map(p=>{const b=new THREE.Box3().setFromObject(p),c=b.getCenter(new THREE.Vector3());return {id:p.userData.id,size:b.getSize(new THREE.Vector3()).toArray(),projection:world.project(c)};}),
+  lanternProjection:world.project(lantern.group.getWorldPosition(new THREE.Vector3()).setY(lantern.group.position.y+lantern.height*.5)),
+  lanternTop:lantern.group.position.y+lantern.height,
   feet:player.position.toArray(),eye:player.eye,yaw:player.yaw,moving:player.moving,kneeling:kneelHeld,nearKid:nearKid(),kid:blocking.child.floor.toArray(),
   hand:hand.toArray(),grip:rig.grip.getWorldPosition(new THREE.Vector3()).toArray(),lamp:lampMode,lanternBase:lantern.group.position.toArray(),trayHeight,
   particleCount:sparks.count,particleSource:sparks.sourceMeshes,figureMode:sparks.mode,rigPosition:rig.root.position.toArray(),

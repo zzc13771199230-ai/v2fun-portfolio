@@ -5,7 +5,9 @@ const Y=new THREE.Vector3(0,1,0);
 const RECEIVER_REACH=.74;
 export const STAND_MIN_RADIUS=.44,STAND_SNAP_RADIUS=.18;
 export const STAND_AREA=Object.freeze({minX:-1.95,maxX:1.35,minZ:-3.85,maxZ:-.75});
-export const STANDBY_SHOT=Object.freeze({position:[2.05,2.55,1.05],aim:[-.32,.85,-2.20],wide:45,tall:58});
+// Framed so the performer, the stand, its golden floor ring and all three blue tapes sit
+// clear of the bottom HUD (controls rail + hint caption) on 16:9, 16:10 and portrait.
+export const STANDBY_SHOT=Object.freeze({position:[2.286,2.55,1.373],aim:[-.32,.15,-2.20],wide:48,tall:58});
 export function keepStandOnFloor(pos,base,out=new THREE.Vector3()){
   let x=THREE.MathUtils.clamp(pos.x,STAND_AREA.minX,STAND_AREA.maxX),z=THREE.MathUtils.clamp(pos.z,STAND_AREA.minZ,STAND_AREA.maxZ);
   const dx=x-base.x,dz=z-base.z,d=Math.hypot(dx,dz);

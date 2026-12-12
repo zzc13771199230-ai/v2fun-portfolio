@@ -34,6 +34,7 @@ export function mirrorTool(state,onWin,onSnap,locale,photoURL){
   const reflecting=element('canvas');reflecting.width=404;reflecting.height=168;
   const r=reflecting.getContext('2d');let dirty=true,disposed=false,language=locale,drag=null,sweep=-1,won=false;
   const flashes={left:0,right:0};
+  let shake=0,shakeT=0,warmth=0,sheen=0,sheenClock=0;
   const art=new Image();art.onload=()=>{reflection();dirty=true;};if(photoURL)art.src=photoURL;
   function reflection(){
     const w=reflecting.width,h=reflecting.height;
@@ -52,6 +53,8 @@ export function mirrorTool(state,onWin,onSnap,locale,photoURL){
     r.strokeStyle='#BACCEC80';r.lineWidth=1;r.beginPath();r.moveTo(92,106);r.lineTo(321,108);r.stroke();
     r.fillStyle='#291D19';r.font=language==='zh'?'italic 20px KaiTi, serif':'italic bold 19px Georgia, serif';
     r.textAlign='center';r.textBaseline='middle';r.fillText(language==='zh'?'蓝胶带 —— W.':'BLUE TAPE — W.',202,134);
+    // Soft ink bleed so the cue reads as a real handwritten note, not a label.
+    r.fillStyle='#5A463633';r.fillText(language==='zh'?'蓝胶带 —— W.':'BLUE TAPE — W.',203,135.4);
   }
   for(const id of ['left','right','dimmer']){
     const label=element('label','mirror-control'),name=element('span'),value=element('output'),input=element('input');
@@ -74,7 +77,7 @@ export function mirrorTool(state,onWin,onSnap,locale,photoURL){
   function setValue(id,s){
     if(sweep>=0)return;
     if(mirrorAdjust(state,id,s)){
-      flashes[id]=1;onSnap?.('hinge');
+      flashes[id]=1;shake=1;shakeT=0;onSnap?.('hinge');
     }
     dirty=true;sync();
   }
@@ -106,9 +109,14 @@ export function mirrorTool(state,onWin,onSnap,locale,photoURL){
     return [[LEFT,TOP],[RIGHT,TOP],[RIGHT,BOTTOM],[LEFT,BOTTOM]];
   }
   const bulbs=[[.025,.16],[.025,.76],[.975,.16],[.975,.76],[.28,-.06],[.426,-.062],[.574,-.062],[.72,-.06]];
+  // Each bulb has its own tungsten warm-up lag, so the row blooms like real filaments.
+  const bloom=bulbs.map(()=>0);
   function render(){
     const light=state.dimmer/100;
-    ctx.drawImage(plate,0,0);
+    ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(plate,0,0);
+    // A wing clicking flat gives the whole frame one tiny, damped shiver.
+    const shiver=shake>.01?Math.sin(shakeT*64)*shake*1.5:0;
+    ctx.setTransform(1,0,0,1,shiver,0);
     // Draw the wood frames and use strip projection for folded glass, so both
     // image scale and height visibly change with the wings' orientation.
     const sections=[{id:'left',q:wing('left',state.left),column:0,width:113,angle:state.left},
@@ -129,39 +137,72 @@ export function mirrorTool(state,onWin,onSnap,locale,photoURL){
       }
       ctx.fillStyle=`rgba(25,36,61,${(.77-light*.74)+(id==='centre'?0:Math.abs(angle)*.0028)})`;ctx.fillRect(40,17,440,214);
       const amber=ctx.createRadialGradient(260,97,14,260,118,252);
-      amber.addColorStop(0,`rgba(255,203,133,${light*.22})`);amber.addColorStop(1,'#70432100');ctx.fillStyle=amber;ctx.fillRect(40,17,440,214);
+      amber.addColorStop(0,`rgba(255,203,133,${warmth*.30})`);amber.addColorStop(1,'#70432100');ctx.fillStyle=amber;ctx.fillRect(40,17,440,214);
+      // Slow silvered-glass sheen that drifts across the bevelled surface.
+      const sx=70+sheen*380,sheenGrad=ctx.createLinearGradient(sx-46,20,sx+46,200);
+      sheenGrad.addColorStop(0,'#FFFFFF00');sheenGrad.addColorStop(.5,`rgba(255,244,222,${.045+warmth*.05})`);sheenGrad.addColorStop(1,'#FFFFFF00');
+      ctx.fillStyle=sheenGrad;ctx.fillRect(40,17,440,214);
       if(sweep>=0){const x=31+sweep/.65*455,g=ctx.createLinearGradient(x-52,64,x+52,188);
         g.addColorStop(0,'#FFF2C700');g.addColorStop(.5,'#FFF2C771');g.addColorStop(1,'#FFF2C700');ctx.fillStyle=g;ctx.fillRect(40,17,440,214);}
-      ctx.restore();outline(q);ctx.strokeStyle='#EBD2A976';ctx.lineWidth=1.3;ctx.stroke();
+      ctx.restore();
+      // Bevelled antique mirror edge: a dark inner lip, then a bright cut-glass catch-light.
+      outline(q);ctx.lineJoin='miter';ctx.strokeStyle='#120B0A99';ctx.lineWidth=7;ctx.stroke();
+      outline(q);ctx.strokeStyle=`rgba(233,210,164,${.26+warmth*.22})`;ctx.lineWidth=4.6;ctx.stroke();
+      outline(q);ctx.strokeStyle='#EBD2A976';ctx.lineWidth=1.3;ctx.stroke();
     }
     for(const [id,x] of [['left',LEFT],['right',RIGHT]]){
-      const vivid=flashes[id];
+      const vivid=flashes[id],set=state[`${id}Locked`];
       for(const y of [78,180]){
-        ctx.fillStyle='#47301F';ctx.fillRect(x-6,y-9,12,19);ctx.fillStyle=vivid?'#F3CE80':state[`${id}Locked`]?'#B88E57':'#8C6E50';ctx.fillRect(x-3,y-10,6,21);
-        if(vivid){const g=ctx.createRadialGradient(x,y,1,x,y,31);g.addColorStop(0,`rgba(255,216,130,${vivid*.72})`);g.addColorStop(1,'#F7C77800');ctx.fillStyle=g;ctx.fillRect(x-31,y-31,62,62);}
+        // Brass hinge: knuckle, shadow line and a warm specular bead.
+        ctx.fillStyle='#2A1B11';ctx.fillRect(x-7,y-10,14,21);
+        ctx.fillStyle='#4F3A25';ctx.fillRect(x-6,y-9,12,19);
+        const brass=ctx.createLinearGradient(x-4,0,x+4,0);
+        brass.addColorStop(0,'#6E5231');brass.addColorStop(.45,vivid?'#FFF0C2':'#D9B071');brass.addColorStop(1,'#7A5A36');
+        ctx.fillStyle=brass;ctx.fillRect(x-3,y-10,6,21);
+        ctx.fillStyle='#1C120B';ctx.fillRect(x-3,y-.6,6,1.2);
+        ctx.fillStyle=vivid?'#FFF8E0':set?'#E6C48A':'#B99668';ctx.fillRect(x-1.3,y-8,1.5,5);
+        if(vivid){const g=ctx.createRadialGradient(x,y,1,x,y,34);g.addColorStop(0,`rgba(255,216,130,${vivid*.78})`);g.addColorStop(1,'#F7C77800');ctx.fillStyle=g;ctx.fillRect(x-34,y-34,68,68);}
       }
     }
     const outerA=sections[0].q[0][0],outerB=sections[2].q[1][0];
     for(const [i,[u,v]] of bulbs.entries()){
       const x=outerA+(outerB-outerA)*u,y=TOP+(BOTTOM-TOP)*v;
-      const threshold=i===7?.82:.25+i*.082,a=clamp((light-threshold+.033)/.029);
-      if(a>.01){const g=ctx.createRadialGradient(x,y,4,x,y,35);
-        g.addColorStop(0,`rgba(255,217,156,${a*.60})`);g.addColorStop(1,'#FFC07A00');ctx.fillStyle=g;ctx.fillRect(x-36,y-36,72,72);}
+      // Tungsten bloom: the filament takes a moment to reach full amber.
+      const a=bloom[i];
+      if(a>.01){const g=ctx.createRadialGradient(x,y,3,x,y,38);
+        g.addColorStop(0,`rgba(255,214,150,${a*.66})`);g.addColorStop(.45,`rgba(255,170,92,${a*.20})`);g.addColorStop(1,'#FFC07A00');ctx.fillStyle=g;ctx.fillRect(x-39,y-39,78,78);}
       ctx.beginPath();ctx.arc(x,y,10.1,0,6.283);ctx.fillStyle='#84623E';ctx.fill();
-      ctx.beginPath();ctx.arc(x,y,7.4,0,6.283);ctx.fillStyle=a>.55?'#FFE6AF':a>.02?'#A98557':'#555B60';ctx.fill();
+      ctx.beginPath();ctx.arc(x,y,7.4,0,6.283);ctx.fillStyle=a>.55?'#FFE2A4':a>.02?'#B48A55':'#555B60';ctx.fill();
+      if(a>.08){const core=ctx.createRadialGradient(x,y,.5,x,y,7.2);core.addColorStop(0,`rgba(255,248,226,${a})`);core.addColorStop(1,'#FFE2A400');ctx.fillStyle=core;ctx.fill();}
       ctx.fillStyle=a>.55?'#FFF0D6':'#BDC2BC66';ctx.beginPath();ctx.arc(x-2,y-2,2.25,0,6.283);ctx.fill();
     }
+    ctx.setTransform(1,0,0,1,0,0);
     ctx.fillStyle='#0F0C10';ctx.fillRect(164,240,192,17);ctx.strokeStyle='#95724C';ctx.lineWidth=1;ctx.strokeRect(164.5,240.5,191,16);
     ctx.fillStyle='#C49865';ctx.fillRect(171,246,178*light,4);ctx.fillStyle='#EAC284';ctx.beginPath();ctx.arc(171+178*light,248,7,0,6.283);ctx.fill();
   }
   function tick(dt){
     if(disposed||won)return;
     for(const id of ['left','right'])if(flashes[id]>0){flashes[id]=Math.max(0,flashes[id]-dt*2.5);dirty=true;}
+    if(shake>0){shakeT+=dt;shake=Math.max(0,shake-dt*3.4);dirty=true;}
+    // Warm-up follows the dimmer with a slow thermal lag; the glass sheen drifts on.
+    const target=state.dimmer/100,lag=1-Math.exp(-dt*(target>warmth?3.2:5.5));
+    if(Math.abs(target-warmth)>.002){warmth+=(target-warmth)*lag;dirty=true;}
+    else warmth=target;
+    for(let i=0;i<bulbs.length;i++){
+      const threshold=i===7?.82:.25+i*.082,want=clamp((target-threshold+.033)/.029),rate=1-Math.exp(-dt*(2.1+i*.45));
+      if(Math.abs(want-bloom[i])>.002){bloom[i]+=(want-bloom[i])*rate;dirty=true;}
+      else bloom[i]=want;
+    }
+    // A slow silvered-glass sheen drifts across the bevelled surface at a calm cadence.
+    sheenClock+=dt;
+    if(sheenClock>.085){sheenClock=0;sheen=(sheen+.085*.085)%1.4;dirty=true;}
     if(sweep<0&&mirrorReady(state)){sweep=0;sync();}
     if(sweep>=0){sweep=Math.min(.65,sweep+dt);dirty=true;}
     if(dirty){render();dirty=false;}
     if(sweep>=.65){won=true;onWin();}
   }
+  bloom.forEach((_,i)=>{bloom[i]=clamp((state.dimmer/100-(i===7?.82:.25+i*.082)+.033)/.029);});
+  warmth=state.dimmer/100;
   reflection();sync();render();
   return {root,tick,setLocale(next){language=next;reflection();sync();dirty=true;},snapshot:()=>({...state}),dispose(){disposed=true;art.onload=null;}};
 }

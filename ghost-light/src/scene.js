@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildRoom, box, fitModel, surface } from './room.js';
-import { label, radial, seeded } from './art.js';
+import { label, paint, radial, seeded } from './art.js';
 import { HIT_RADIUS } from './motion.js';
 
 const amber=0xF2C46D, hit=0xFFE3A3, cool=0x6E7A99;
@@ -22,6 +22,8 @@ export const vignette={
 
 // The generated glass is opaque. Give the measured bulb region a small local
 // emissive mask rather than expecting a hidden sphere to shine through the GLB.
+// The masked glass is also re-tinted toward warm amber, so a close-up reads as
+// glowing tungsten behind glass instead of cold grey-white.
 function glazeBulb(model, bulb){
   const point=new THREE.Vector3(), materials=new Set();
   model.updateWorldMatrix(true,true);
@@ -38,15 +40,18 @@ function glazeBulb(model, bulb){
   });
   for(const material of materials){
     const original=material.onBeforeCompile.bind(material);
-    material.emissive.set(0xFFF1D6);material.emissiveIntensity=.15;
+    // Tungsten amber rather than white: R>G>B at any exposure, so the core never clips to cyan.
+    // The cool studio environment is damped so the lower glass and cage stop mirroring blue.
+    material.emissive.set(0xFF9A3D);material.emissiveIntensity=.15;
+    if('envMapIntensity' in material)material.envMapIntensity=.13;
     material.onBeforeCompile=(shader,renderer)=>{
       original(shader,renderer);
       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float ghostBulb;\nvarying float vGhostBulb;')
         .replace('#include <begin_vertex>','#include <begin_vertex>\nvGhostBulb = ghostBulb;');
       shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vGhostBulb;')
-        .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGhostBulb;');
+        .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat ghostWarm=0.26+vGhostBulb*0.64;\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.0,0.66,0.30),ghostWarm);\ntotalEmissiveRadiance*=mix(0.11,1.0,vGhostBulb);');
     };
-    material.customProgramCacheKey=()=> 'ghost-light-lantern-mask-v1';
+    material.customProgramCacheKey=()=> 'ghost-light-lantern-mask-v3';
     material.needsUpdate=true;
   }
   return materials;
@@ -124,9 +129,16 @@ export function makeLantern(scene,prop,brass,glowMap) {
     cordMat.emissiveIntensity=.20+.12*boost;
   }
   function setBailGlow(v){if(bailMat)bailMat.emissiveIntensity=v;}
-  const filament=new THREE.Mesh(new THREE.SphereGeometry(1,16,10).scale(.016,.028,.016),new THREE.MeshBasicMaterial({color:0xFFF1D6}));
+  // The filament keeps a warm amber map: callers brighten its colour each
+  // frame, and multiplying by this gradient keeps the core R>G>B instead of white.
+  const coreMap=paint(32,32,(ctx,w,h)=>{
+    const g=ctx.createRadialGradient(16,16,0,16,16,16);
+    g.addColorStop(0,'#FFE2A8');g.addColorStop(.55,'#FFB45E');g.addColorStop(1,'#F08A32');
+    ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  });
+  const filament=new THREE.Mesh(new THREE.SphereGeometry(1,16,10).scale(.016,.028,.016),new THREE.MeshBasicMaterial({color:0xFFF1D6,map:coreMap}));
   filament.position.copy(bulb);group.add(filament);
-  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:glowMap,color:0xFFC27A,transparent:true,opacity:.48,blending:THREE.AdditiveBlending,depthWrite:false}));
+  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:glowMap,color:0xFFA955,transparent:true,opacity:.48,blending:THREE.AdditiveBlending,depthWrite:false}));
   sprite.scale.setScalar(.34);sprite.position.copy(filament.position);group.add(sprite);
   const light=new THREE.PointLight(0xFFB46B,1.5,3.7,2);light.position.copy(bulb);group.add(light);
   return {group,height,handle,filament,sprite,light,emissiveMats,updateCord,setBailGlow};

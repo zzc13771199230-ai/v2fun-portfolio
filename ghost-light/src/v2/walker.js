@@ -6,10 +6,10 @@ export function inSet(x,z,open){
   return Math.abs(x)<=5.15&&z>=-4.18&&z<=4.16 || open && (
     Math.abs(x)<=2.17&&z>=-5.25&&z<=-4.18 || Math.abs(x)<=3.80&&z>=-11.76&&z<=-5.23);
 }
-export function createWalker({obstacles,gate,stepSound}){
+export function createWalker({obstacles,gate,stepSound,reduced=false}){
   const position=new THREE.Vector3(-3,0,2.40),velocity=new THREE.Vector2();
   const forward=new THREE.Vector3(), target=new THREE.Vector3();
-  const keys=new Set();let yaw=0,pitch=0,targetYaw=0,targetPitch=0,eye=1.60,route=[],onArrive=null,walked=0;
+  const keys=new Set();let yaw=0,pitch=0,targetYaw=0,targetPitch=0,eye=1.60,route=[],onArrive=null,walked=0,bob=0,bobPhase=0;
   function can(x,z){
     return inSet(x,z,gate())&&!obstacles().some(o=>{
       const d=o.radius+radius;
@@ -87,7 +87,7 @@ export function createWalker({obstacles,gate,stepSound}){
     pitch=THREE.MathUtils.clamp(pitch+dy*sy*.45,-.65,.70);
   }
   function set(px,pz,aim){
-    stop();keys.clear();position.set(px,0,pz);eye=1.60;
+    stop();keys.clear();position.set(px,0,pz);eye=1.60;bob=0;bobPhase=0;
     if(aim)lookAt(...aim);
   }
   const has=(...choices)=>choices.some(c=>keys.has(c));
@@ -129,10 +129,18 @@ export function createWalker({obstacles,gate,stepSound}){
     const moved=Math.hypot(position.x-oldX,position.z-oldZ);
     if(auto&&moved<dt*.015&&velocity.length()>.48)stop();
     walked+=moved;if(walked>.53){walked%=.53;stepSound?.(position.z<-5.25);}
+    // Barely-there breathing bob: one soft dip per footfall, scaled by pace and
+    // silenced for reduced motion, kneeling and any moment the walker settles.
+    if(reduced){bob=0;}
+    else{
+      const pace=Math.min(1,velocity.length()/1.1)*(kneelTo===null?1:.35);
+      bobPhase+=moved/.53*Math.PI*2;
+      bob=THREE.MathUtils.damp(bob,-(.5-.5*Math.cos(bobPhase))*.0082*pace,11,dt);
+    }
   }
   function view(camera){
     forward.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
-    camera.position.copy(position).y=eye;camera.lookAt(target.copy(camera.position).add(forward));camera.updateMatrixWorld(true);
+    camera.position.copy(position).y=eye+bob;camera.lookAt(target.copy(camera.position).add(forward));camera.updateMatrixWorld(true);
   }
   return {position,keys,can,plan,go,stop,drag,lookAt,settleLook,set,update,view,get eye(){return eye;},get yaw(){return yaw;},get pitch(){return pitch;},get moving(){return route.length>0||velocity.length()>.10;}};
 }

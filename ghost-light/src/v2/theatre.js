@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { box, fitModel, surface } from '../room.js';
-import { label, photograph, plaster, radial, seeded, sky, wood as woodGrain } from '../art.js';
+import { label, paint, photograph, plaster, radial, seeded, sky, wood as woodGrain } from '../art.js';
 import { makeLantern,makeStand,vignette } from '../scene.js';
 import { buildDesk,deskCookie } from './desk.js';
 import { movePerformer } from './marks.js';
@@ -39,10 +39,136 @@ function prop(parent,object,dimensions,xyz,yaw,fallback){
   const wrapped=object?fitModel(object,dimensions):null;if(wrapped)group.add(wrapped);else fallback?.(group);
   return group;
 }
+function halo(parent,map,color,scale,opacity,x,y,z,fog=true){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map,color,transparent:true,opacity,depthWrite:false,blending:THREE.AdditiveBlending,fog}));
+  s.position.set(x,y,z);s.scale.setScalar(scale);parent.add(s);return s;
+}
+function floorGlow(parent,map,color,radius,opacity,x,z){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(radius*2,radius*2),new THREE.MeshBasicMaterial({map,color,transparent:true,opacity,depthWrite:false,blending:THREE.AdditiveBlending}));
+  m.rotation.x=-Math.PI/2;m.position.set(x,.006,z);parent.add(m);return m;
+}
+// Silk lantern paper: deep crimson skin, a warm core where the flame sits, bamboo hoops and struts.
+function lanternPaper(){
+  return paint(256,256,(ctx,w,h)=>{
+    const rand=seeded(77);
+    const g=ctx.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,'#6E120E');g.addColorStop(.2,'#A81F18');g.addColorStop(.5,'#D43A20');g.addColorStop(.8,'#A81F18');g.addColorStop(1,'#64100C');
+    ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+    const core=ctx.createRadialGradient(w/2,h*.52,3,w/2,h*.52,w*.42);
+    core.addColorStop(0,'#FF9A4A88');core.addColorStop(.55,'#F0642A33');core.addColorStop(1,'#F0642A00');
+    ctx.fillStyle=core;ctx.fillRect(0,0,w,h);
+    for(let i=0;i<900;i++){ctx.fillStyle=rand()>.5?'#FFE9C21c':'#3A0A0614';ctx.fillRect(rand()*w,rand()*h,1+rand()*5,1);}
+    ctx.strokeStyle='#3A0C0899';ctx.lineWidth=3;
+    for(const y of [.2,.4,.6,.8]){ctx.beginPath();ctx.moveTo(0,y*h);ctx.lineTo(w,y*h);ctx.stroke();}
+    ctx.lineWidth=2;
+    for(let i=0;i<8;i++){const x=(i+.5)*w/8;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
+  });
+}
+// Volumetric beam: bright at the window (v=1), feathered across, dissolving toward the floor.
+function beamTexture(){
+  return paint(64,256,(ctx,w,h)=>{
+    const img=ctx.createImageData(w,h),d=img.data;
+    // Canvas row 0 is the window end (v=1): brightest there, dissolving toward the floor.
+    for(let y=0;y<h;y++){
+      const t=y/(h-1),along=Math.pow(1-t,1.3)*Math.min(1,.55+t*7);
+      for(let x=0;x<w;x++){
+        const u=(x/(w-1))*2-1,a=Math.max(0,Math.exp(-u*u*3.6)*(1-Math.abs(u)**3)*along),i=(y*w+x)*4;
+        d[i]=d[i+1]=d[i+2]=Math.round(255*a);d[i+3]=255;
+      }
+    }
+    ctx.putImageData(img,0,0);
+  });
+}
+// Slanted volumetric moonlight from the high left window, with stardust suspended in it.
+function moonShaft(scene,low,glow){
+  const from=new THREE.Vector3(-5.43,3.42,.5),to=new THREE.Vector3(-1.55,.004,-.42);
+  const dir=to.clone().sub(from),len=dir.length();dir.normalize();
+  const rig=new THREE.Group();rig.name='Moonlight shaft';rig.position.copy(from);
+  rig.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),dir);scene.add(rig);
+  const map=beamTexture(),sheets=[];
+  for(let i=0;i<(low?2:3);i++){
+    const mat=new THREE.MeshBasicMaterial({map,color:0x8FA9E6,transparent:true,opacity:.10,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,fog:false});
+    const sheet=new THREE.Mesh(beamGeometry(len,.40,1.02),mat);sheet.rotation.y=i*Math.PI/3+.35;sheet.renderOrder=3;rig.add(sheet);sheets.push(sheet);
+  }
+  const pool=floorGlow(scene,glow,0x7E9BE0,1.75,.30,to.x,to.z);
+  const n=low?26:64,rng=seeded(1912),pos=new Float32Array(n*3),seed=[];
+  for(let i=0;i<n;i++){const t=.06+rng()*.86,w=.34+t*.60;seed.push([(rng()-.5)*w,(rng()-.5)*w,-t*len,rng()*6.28,.25+rng()*.55]);}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3).setUsage(THREE.DynamicDrawUsage));
+  const motes=new THREE.Points(geo,new THREE.PointsMaterial({size:.026,map:glow,color:0xBFD2FF,transparent:true,opacity:.62,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));
+  motes.frustumCulled=false;rig.add(motes);
+  return t=>{
+    for(let i=0;i<n;i++){
+      const [x,z,y,phase,rate]=seed[i],j=i*3;
+      pos[j]=x+Math.sin(t*rate+phase)*.05;pos[j+1]=y+Math.sin(t*rate*.6+phase)*.09;pos[j+2]=z+Math.cos(t*rate+phase)*.05;
+    }
+    geo.attributes.position.needsUpdate=true;
+    const breathe=.5+.5*Math.sin(t*.31);
+    sheets.forEach((s,i)=>{s.material.opacity=(i===0?.13:.085)*(.88+.12*breathe);});
+    pool.material.opacity=.24+.06*breathe;
+  };
+}
+function beamGeometry(len,near,far){
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute([-near,0,0, near,0,0, far,-len,0, -far,-len,0],3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute([0,1, 1,1, 1,0, 0,0],2));
+  g.setIndex([0,1,2,0,2,3]);
+  return g;
+}
+// Soft feathered ring for the draggable stand, replacing the hard polygon edge.
+function ringTexture(){
+  return paint(256,256,(ctx,w,h)=>{
+    const g=ctx.createRadialGradient(128,128,74,128,128,128);
+    g.addColorStop(0,'#FFFFFF00');g.addColorStop(.66,'#FFFFFF00');g.addColorStop(.84,'#FFFFFFd0');g.addColorStop(.92,'#FFFFFF60');g.addColorStop(1,'#FFFFFF00');
+    ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  });
+}
+// Cloth spike tape: woven white with frayed ends and scuffed edges (tinted by the material colour).
+function tapeTexture(){
+  return paint(128,32,(ctx,w,h)=>{
+    const rand=seeded(19);
+    ctx.fillStyle='#FFFFFF';ctx.fillRect(0,0,w,h);
+    for(let i=0;i<300;i++){ctx.fillStyle=rand()>.5?'#00000022':'#FFFFFF00';ctx.fillRect(rand()*w,rand()*h,1+rand()*4,1);}
+    ctx.globalCompositeOperation='destination-out';
+    for(let i=0;i<28;i++){ctx.fillStyle='#000000cc';ctx.fillRect(rand()<.5?rand()*4:w-2-rand()*4,rand()*h,2+rand()*3,1+rand()*2);}
+    for(let i=0;i<70;i++){ctx.fillStyle='#00000070';ctx.fillRect(rand()*w,rand()<.5?0:h-1,2+rand()*6,1);}
+    ctx.globalCompositeOperation='source-over';
+  });
+}
+// Feathered frame for the painted backdrop. Rows are tuned to the band the
+// stage camera actually sees (y 0-4.5 m of a 15.6 m cloth): dark at the sides
+// and top, a band of golden mist at the horizon, black below the boards.
+function veilTexture(){
+  return paint(512,512,(ctx,w,h)=>{
+    const side=ctx.createLinearGradient(0,0,w,0);
+    side.addColorStop(0,'#07080Eee');side.addColorStop(.10,'#07080E99');side.addColorStop(.21,'#07080E00');
+    side.addColorStop(.79,'#07080E00');side.addColorStop(.90,'#07080E99');side.addColorStop(1,'#07080Eee');
+    ctx.fillStyle=side;ctx.fillRect(0,0,w,h);
+    const top=ctx.createLinearGradient(0,h*.40,0,h*.53);
+    top.addColorStop(0,'#07080Eee');top.addColorStop(.55,'#07080E88');top.addColorStop(1,'#07080E00');
+    ctx.fillStyle=top;ctx.fillRect(0,h*.40,w,h*.13);
+    const mist=ctx.createLinearGradient(0,h*.70,0,h*.80);
+    mist.addColorStop(0,'#FFB86600');mist.addColorStop(.55,'#FFB86648');mist.addColorStop(1,'#FFB86600');
+    ctx.fillStyle=mist;ctx.fillRect(0,h*.70,w,h*.10);
+    const foot=ctx.createLinearGradient(0,h*.775,0,h*.86);
+    foot.addColorStop(0,'#07080E00');foot.addColorStop(1,'#07080Ef5');
+    ctx.fillStyle=foot;ctx.fillRect(0,h*.775,w,h*.225);
+  });
+}
+// Stage boards dissolving into the dark upstage, so the cloth has no hard floor line.
+function fadeTexture(){
+  return paint(64,128,(ctx,w,h)=>{
+    // Row 0 is the upstage end (v=1): opaque there, clear where it meets the boards.
+    const g=ctx.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,'#07080Efc');g.addColorStop(.55,'#07080Eaa');g.addColorStop(1,'#07080E00');
+    ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  });
+}
+let tapeMap=null;
 function tape(parent,mark){
   const group=new THREE.Group();group.name=`Spike tape ${mark.id}`;group.position.copy(mark.floor).y=.007;parent.add(group);
-  const shade=mark.kind==='blue'?0x5B7BB0:mark.kind==='child'?0xC9A94F:0xD8D2C4;
-  const material=new THREE.MeshBasicMaterial({color:shade,transparent:true,opacity:mark.kind==='child'?.70:.61,depthWrite:false,toneMapped:false});
+  const shade=mark.kind==='blue'?0x6E8FC8:mark.kind==='child'?0xD2B25A:0xD8D2C4;
+  tapeMap??=tapeTexture();
+  const material=new THREE.MeshBasicMaterial({color:shade,map:tapeMap,transparent:true,opacity:mark.kind==='child'?.70:.61,depthWrite:false,toneMapped:false});
   for(const rot of [-.77,.72]){
     const piece=plane(group,mark.kind==='child'?.28:.21,.027,0,0,0,material);
     piece.rotation.set(-Math.PI/2,0,rot);
@@ -53,21 +179,26 @@ function tape(parent,mark){
   proxy.position.y=.05;proxy.userData.id=mark.id;group.add(proxy);return {group,proxy,material};
 }
 function hangingRig(scene,low,glow){
-  const assembly=[], red=surface(0xB3261E,{emissive:0xFF5A36,emissiveIntensity:1.36,roughness:.95});
+  const assembly=[], paper=lanternPaper();
+  const red=surface(0xffffff,{map:paper,emissive:0xFF4A22,emissiveMap:paper,emissiveIntensity:1.72,roughness:.92});
   const black=surface(0x2D2225,{roughness:.78});
   for(const [i,x] of [-3.5,-1.1,2.8,-2.8,1.3,3.9].entries()){
     const z=i<3?-1.62:1.38, group=new THREE.Group();group.position.set(x,3.72,z);scene.add(group);
     box(group,.009,.24,.009,0,-.112,0,black,false);
-    const aura=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,color:0xff6238,opacity:i===1?.54:.34,transparent:true,
-      blending:THREE.AdditiveBlending,depthWrite:false}));
-    aura.position.set(0,-.398,.013);aura.scale.setScalar(i===1?.91:.70);group.add(aura);
+    // The flame behind the silk: a tight hot core plus a wide crimson breath.
+    halo(group,glow,0xFFB060,.30,.95,0,-.40,0);
+    halo(group,glow,0xFF3A22,i===1?1.34:1.12,i===1?.72:.56,0,-.398,.013);
     const outline=[new THREE.Vector2(.01,-.20),new THREE.Vector2(.084,-.18),new THREE.Vector2(.137,-.115),new THREE.Vector2(.163,-.028),new THREE.Vector2(.169,.056),new THREE.Vector2(.14,.148),new THREE.Vector2(.083,.176),new THREE.Vector2(.01,.187)];
-    point(group,new THREE.LatheGeometry(outline,18),red,0,-.398,0);
+    point(group,new THREE.LatheGeometry(outline,24),red,0,-.398,0);
     for(const y of [-.59,-.226])point(group,new THREE.CylinderGeometry(.092,.091,.021,20),black,0,y,0);
-    const rib=surface(0x783025,{emissive:0x9e2824,emissiveIntensity:.54,roughness:1});
+    const rib=surface(0x5A1A14,{emissive:0x7E1C14,emissiveIntensity:.34,roughness:1});
     for(const y of [-.495,-.414,-.343]){const torus=point(group,new THREE.TorusGeometry(.151,.0036,5,28),rib,0,y,0);torus.rotation.x=Math.PI/2;}
     for(const xx of [-.020,0,.020])box(group,.006,.13,.006,xx,-.659,0,red,false);
     if(!low&&(i===1||i===4)){const light=new THREE.PointLight(0xFF5A36,1.1,3.8,2);light.position.y=-.41;group.add(light);}
+    // Crimson lantern light spilling onto the boards and the nearest timber post.
+    // Kept restrained: an over-bright floor pool turns magenta under the moonlight.
+    floorGlow(scene,glow,0xD8401E,1.85,.35,x,z);
+    halo(scene,glow,0xCC3418,2.2,.17,x,3.05,z);
     assembly.push(group);
   }
   const lens=new THREE.MeshBasicMaterial({color:new THREE.Color(0xFF9A3C).multiplyScalar(1.64)});
@@ -99,7 +230,7 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.88;
   renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.shadowMap.enabled=!low;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   host.append(renderer.domElement);
-  const scene=new THREE.Scene();scene.background=new THREE.Color(0x080a12);scene.fog=new THREE.FogExp2(0x0A0C12,.054);
+  const scene=new THREE.Scene();scene.background=new THREE.Color(0x0A0F1E);scene.fog=new THREE.FogExp2(0x0C1324,.050);
   const camera=new THREE.PerspectiveCamera(55,1,.038,85);
   const pmrem=new THREE.PMREMGenerator(renderer),studio=new RoomEnvironment();
   const env=pmrem.fromScene(studio,.035,.1,100);studio.dispose();pmrem.dispose();scene.environment=env.texture;scene.environmentIntensity=.086;
@@ -158,7 +289,25 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     leafs.push({s,hinge});
   }
 
-  const glow=radial(),updateLanterns=hangingRig(scene,low,glow),dust=fireflies(scene,glow,low);
+  const glow=radial(),updateLanterns=hangingRig(scene,low,glow),dust=fireflies(scene,glow,low),moonlight=moonShaft(scene,low,glow);
+  // Pre-lit memory stations: each keeps a faint, unmistakable warm pool so the
+  // eye is drawn to it before any task is solved.
+  const beacons=[
+    halo(scene,glow,0xFFC98A,.30,.50,-5.0,1.99,-.60),
+    halo(scene,glow,0xFFC98A,.26,.34,-4.86,1.44,-.60),
+    floorGlow(scene,glow,0xFFB070,.62,.16,-4.52,-.60),
+    halo(scene,glow,0xFFB45E,.40,.46,4.66,.76,1.60),
+    halo(scene,glow,0xFFC98A,.26,.40,4.76,.93,1.60),
+    floorGlow(scene,glow,0xFFB070,.66,.17,4.30,1.60),
+    halo(scene,glow,0xFFD29A,.52,.42,5.36,2.02,-1.80),
+    halo(scene,glow,0xFFC98A,.34,.22,5.30,1.60,-1.80),
+    floorGlow(scene,glow,0xFFB070,.70,.16,4.92,-1.80),
+  ];
+  const stationGlow=(memory)=>{
+    beacons[0].material.opacity=memory[0]?.10:.50;beacons[1].material.opacity=memory[0]?.10:.34;beacons[2].material.opacity=memory[0]?.06:.16;
+    beacons[3].material.opacity=memory[1]?.12:.46;beacons[4].material.opacity=memory[1]?.12:.40;beacons[5].material.opacity=memory[1]?.06:.17;
+    beacons[6].material.opacity=memory[2]?.12:.42;beacons[7].material.opacity=memory[2]?.10:.22;beacons[8].material.opacity=memory[2]?.06:.16;
+  };
   const photoArt=localTexture(PHOTO_URL,photograph(),map=>{
     photoMat.map=map; photoMat.emissiveMap=map;photoMat.needsUpdate=true;
   });
@@ -199,7 +348,7 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     }
   }
   const cueCard=stamp(mirror,'BLUE TAPE\nW.',.211,.167,.272,1.05,.221,0,'#393125','#C5B492');cueCard.visible=false;
-  const desk=buildDesk(deck,models,{wood,brass,timber},photoArt);
+  const desk=buildDesk(deck,models,{wood,brass,timber},photoArt,glow);
 
   const stageSet=new THREE.Group();stageSet.name='The Lyric main stage';scene.add(stageSet);
   const velvet=surface(0x6e151d,{roughness:.82,metalness:.06,emissive:0x2b070b,emissiveIntensity:.55,side:THREE.DoubleSide,fog:false});
@@ -248,9 +397,31 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     }
   }
 
-  // Expansive unobstructed painted twilight-sea theatrical cyclorama backdrop
+  // Expansive unobstructed painted twilight-sea theatrical cyclorama backdrop,
+  // feathered into the stage by a dark veil and a rising band of golden mist.
+  // The painted twilight sea is graded to a warm dusk: its raw teal-blue sky
+  // would otherwise dominate the finale with cold cyan pixels.
+  const skyTint=new THREE.Color(1.0,.80,.62);
   const farSky=new THREE.MeshBasicMaterial({map:sky(),color:0x9a9191,fog:false});
-  plane(stageSet,24.5,12.8,0,4.25,-22.5,farSky);localTexture(SKY_URL,farSky.map,map=>{farSky.map.dispose();farSky.map=map;farSky.needsUpdate=true;});
+  plane(stageSet,30,15.6,0,4.6,-22.5,farSky);localTexture(SKY_URL,farSky.map,map=>{farSky.map.dispose();farSky.map=map;farSky.needsUpdate=true;});
+  const veil=new THREE.MeshBasicMaterial({map:veilTexture(),transparent:true,depthWrite:false,fog:false,toneMapped:false});
+  plane(stageSet,30.2,15.7,0,4.6,-22.42,veil);
+  const floorFade=floor(stageSet,22,10.6,0,-17.3,new THREE.MeshBasicMaterial({map:fadeTexture(),transparent:true,depthWrite:false,fog:false,toneMapped:false}));
+  floorFade.position.y=.004;
+  const haze=floorGlow(stageSet,glow,0xFFB46A,6.4,.20,0,-11.8);haze.scale.set(1.9,1,.72);haze.position.y=.012;
+  const haze2=floorGlow(stageSet,glow,0xFFD08A,3.4,.16,0,-9.2);haze2.scale.set(1.7,1,.6);haze2.position.y=.014;
+  // Far-house bokeh: warm out-of-focus balcony lamps beyond the footlights.
+  const bokeh=seeded(808),house=[];
+  for(let i=0;i<(low?10:22);i++){
+    const lamp=halo(stageSet,glow,i%3?0xFFC27A:0xFFE0B0,.42+bokeh()*.5,.0,(bokeh()-.5)*9.2,1.05+bokeh()*2.5,-21.6-bokeh()*1.2,false);
+    house.push({lamp,phase:bokeh()*6.28,base:.10+bokeh()*.12});
+  }
+  // Golden stardust rising through the deep stage.
+  const riseN=low?70:170,risePos=new Float32Array(riseN*3),riseSeed=[],rr=seeded(2026);
+  for(let i=0;i<riseN;i++)riseSeed.push([(rr()-.5)*11.5,rr()*5.6,-7.2-rr()*14.6,.10+rr()*.26,rr()*6.28,rr()]);
+  const riseGeo=new THREE.BufferGeometry();riseGeo.setAttribute('position',new THREE.BufferAttribute(risePos,3).setUsage(THREE.DynamicDrawUsage));
+  const riseMat=new THREE.PointsMaterial({size:.046,map:glow,color:0xFFD08A,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,fog:false});
+  const rising=new THREE.Points(riseGeo,riseMat);rising.frustumCulled=false;stageSet.add(rising);
 
   // Realistic antique-brass hooded theatre footlights along front & rear stage apron
   const footlights=[];
@@ -280,10 +451,11 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
   pedestal.position.copy(blocking.initial.floor);
   const standProxy=new THREE.Mesh(new THREE.BoxGeometry(.47,tray+.11,.47),new THREE.MeshBasicMaterial({visible:false}));
   standProxy.position.y=tray*.5;pedestal.add(standProxy);
-  const standHalo=new THREE.Mesh(new THREE.PlaneGeometry(.81,.81),new THREE.MeshBasicMaterial({map:glow,color:0xEEAA55,
+  const standHalo=new THREE.Mesh(new THREE.PlaneGeometry(.86,.86),new THREE.MeshBasicMaterial({map:glow,color:0xEEAA55,
     transparent:true,opacity:.23,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false}));
   standHalo.rotation.x=-Math.PI/2;standHalo.position.y=.004;pedestal.add(standHalo);
-  const standRing=new THREE.Mesh(new THREE.RingGeometry(.312,.326,52),new THREE.MeshBasicMaterial({color:0xFFCD85,
+  // Feathered drag ring: a soft-edged gold halo instead of a hard polygon line.
+  const standRing=new THREE.Mesh(new THREE.PlaneGeometry(.78,.78),new THREE.MeshBasicMaterial({map:ringTexture(),color:0xFFCD85,
     transparent:true,opacity:.49,depthWrite:false,toneMapped:false}));
   standRing.rotation.x=-Math.PI/2;standRing.position.y=.008;pedestal.add(standRing);
   scene.add(rig.root);
@@ -292,14 +464,17 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
   const deskLight=new THREE.SpotLight(0xffc58a,deskLightLevel,7,.64,.83,2);
   deskLight.position.set(-4.32,1.99,3.94);deskLight.target.position.set(-3.72,.759,3.26);
   deskLight.castShadow=!low;if(!low)deskLight.map=deskCookie();deskLight.shadow.mapSize.set(1024,1024);deskLight.shadow.normalBias=.026;deskLight.shadow.bias=-.00025;
-  const hemi=new THREE.HemisphereLight(0x3D507B,0x19171D,.47);
-  const moon=new THREE.DirectionalLight(0x6f86b8,.55);moon.position.set(-3.8,4.9,1.3);
+  const hemi=new THREE.HemisphereLight(0x5878CC,0x1D2740,.47);
+  // Cold moonlight rakes in through the left window: it rims the timber posts
+  // and lays a blue sheen on the boards without flattening the dark stage.
+  const moon=new THREE.DirectionalLight(0x7C97D8,1.05);moon.position.set(-5.4,3.5,.6);moon.target.position.set(-.6,0,-.4);
+  const rim=new THREE.DirectionalLight(0x5F7AC4,.34);rim.position.set(-4.2,4.6,-3.6);rim.target.position.set(1.2,1.0,1.4);
   const pools=new THREE.PointLight(0xffb46b,3.1,4.1,2);pools.position.set(4.02,1.49,1.56);
   const memoryKey=new THREE.SpotLight(0xffe1b2,0,7.5,.58,.78,1.5);
   memoryKey.position.set(0,2.7,0);memoryKey.target.position.set(0,1.1,0);
   const hearth=!low?new THREE.PointLight(0xedd4a3,1.65,3.5,2):null;
   if(hearth){hearth.position.set(-4.58,1.98,-.60);scene.add(hearth);}
-  scene.add(deskLight,deskLight.target,hemi,moon,pools,memoryKey,memoryKey.target);
+  scene.add(deskLight,deskLight.target,hemi,moon,moon.target,rim,rim.target,pools,memoryKey,memoryKey.target);
   const proxies=STATIONS.map(s=>{
     const proxy=new THREE.Mesh(new THREE.SphereGeometry(.46,10,8),new THREE.MeshBasicMaterial({visible:false}));
     proxy.position.set(...s.pos);proxy.userData.id=s.id;scene.add(proxy);return proxy;
@@ -316,9 +491,15 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
     mirrorAge=state.memory[0]?mirrorAge+dt:0;
     bulbs.forEach((b,i)=>b.material.color.set(0xFFC58A).multiplyScalar(mirrorAge>.08*Math.abs(3.5-i)?1.8:.22));
     cueCard.visible=state.memory[0];photoMat.emissiveIntensity=state.memory[2]?.25:.10;
+    stationGlow(state.memory);
     radioNeedle.position.x=THREE.MathUtils.lerp(-.144,.145,(rate-88)/20);
     const hallView=state.act===1&&!state.inspect;
-    hemi.intensity=THREE.MathUtils.damp(hemi.intensity,hallView?1.28:.47,3.4,dt);
+    // Midnight-blue fill everywhere except the warm desk: the hall keeps its
+    // contrast but never collapses to dead black.
+    const fill=state.desk?.47:hallView?2.6:state.act===2?2.1:1.35;
+    hemi.intensity=THREE.MathUtils.damp(hemi.intensity,fill,3.4,dt);
+    moon.intensity=THREE.MathUtils.damp(moon.intensity,state.desk?.35:hallView?2.1:1.5,3.4,dt);
+    rim.intensity=THREE.MathUtils.damp(rim.intensity,state.desk?0:hallView?.95:.66,3.4,dt);
     if(state.act===3&&!state.desk&&opened>.95){
       // Reuse the existing pool light in front/above the performer so his face and hands get warm stage key lighting.
       pools.color.setHex(0xFFC483);pools.position.set(.45,2.55,-6.95);pools.distance=9.2;
@@ -355,7 +536,21 @@ export function buildTheatre({host,rig,blocking,models,low,reduced}){
       const revealGlow=opened>.7?(.32+.08*Math.sin(t*1.1+i)):0;
       m.opacity=finished?Math.min(.62,revealGlow+end*.14):revealGlow;
     });
-    farSky.color.setScalar(.62+Math.min(.38,end*.18));
+    farSky.color.copy(skyTint).multiplyScalar(.62+Math.min(.38,end*.18));
+    // The deep stage fills with rising gold as the doors open and the finale lands.
+    const swell=THREE.MathUtils.smoothstep(opened,.35,1);
+    for(let i=0;i<riseN;i++){
+      const [x,y0,z,rate,phase,k]=riseSeed[i],j=i*3;
+      risePos[j]=x+Math.sin(t*.3+phase)*.22;
+      risePos[j+1]=((y0+t*rate*1.7)%5.9)+.06;
+      risePos[j+2]=z+Math.cos(t*.24+phase)*.18;
+    }
+    riseGeo.attributes.position.needsUpdate=true;
+    riseMat.opacity=(.20+Math.min(.34,end*.10))*swell;
+    house.forEach(({lamp,phase,base},i)=>{lamp.material.opacity=base*(.7+.3*Math.sin(t*.6+phase))*swell*(finished?1+Math.min(.6,end*.2):1);});
+    haze.material.opacity=(.13+.10*swell)*swell+Math.min(.10,end*.04);
+    haze2.material.opacity=(.10+.08*swell)*swell+Math.min(.10,end*.04);
+    moonlight(t);
     updateLanterns(t,reduced);dust(reduced?0:t);
     desk.update(t,dt);
     if(film){film.uniforms.opening.value=state.desk?0:Math.min(1,.24+end*.23);film.uniforms.grain.value=state.desk?.034:.024;film.uniforms.clock.value=reduced?0:Math.floor(t*10);bloom.threshold=state.desk?1.04:.84;bloom.strength=state.desk?.18:.29+Math.min(.23,end*.075);}

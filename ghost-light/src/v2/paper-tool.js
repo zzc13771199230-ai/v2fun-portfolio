@@ -34,18 +34,48 @@ export function photoPuzzleTool(state,onWin,onSnap,locale,photoURL){
   const image=new Image();image.onload=()=>{
     const cropHeight=Math.min(image.height*.91,image.width*BH/BW),cropWidth=cropHeight*BW/BH;
     printCtx.drawImage(image,(image.width-cropWidth)*.5,(image.height-cropHeight)*.52,cropWidth,cropHeight,0,0,BW,BH);
-    border();dirty=true;
+    border();pieces.forEach((p,i)=>bakeSprite(p,i));dirty=true;
   };if(photoURL)image.src=photoURL;
   const fragments=tornPrint(),tray=placeInTray(fragments);
+  // Each torn fragment is baked once: a deckled white paper core shows along every
+  // torn edge, with a few loose fibres, so the pieces read as real ripped photo paper.
+  const PAD=7;
+  function bakeSprite(p,i){
+    const {l,r,t,b}=p.bounds,w=Math.ceil(r-l)+PAD*2,h=Math.ceil(b-t)+PAD*2;
+    p.sprite=elem('canvas');p.sprite.width=w;p.sprite.height=h;
+    const sc=p.sprite.getContext('2d');sc.translate(PAD-l,PAD-t);
+    sc.lineJoin='round';
+    sc.strokeStyle='#EFE5CF';sc.lineWidth=3.2;sc.stroke(p.path);
+    sc.save();sc.clip(p.path);
+    sc.drawImage(print,0,0);
+    sc.strokeStyle='#F6EEDD';sc.lineWidth=4.4;sc.stroke(p.path);
+    sc.strokeStyle='#D9C9AC';sc.lineWidth=1.1;sc.stroke(p.path);
+    const frng=seeded(4100+i*17);
+    for(let k=0;k<p.polygon.length;k+=2){
+      const [x,y]=p.polygon[k],[nx,ny]=p.polygon[(k+1)%p.polygon.length];
+      const len=Math.hypot(nx-x,ny-y)||1,ox=(ny-y)/len,oy=-(nx-x)/len;
+      for(let n=0;n<3;n++){
+        const d=1.4+frng()*3.6,px=x+(nx-x)*frng(),py=y+(ny-y)*frng();
+        sc.fillStyle=frng()<.5?'#FBF5E8CC':'#E3D4B8AA';
+        sc.fillRect(px+ox*d,py+oy*d,.9+frng()*1.3,.9+frng()*1.3);
+      }
+    }
+    sc.restore();
+    p.spriteOrigin=[l-PAD,t-PAD];
+  }
   const pieces=fragments.map((f,i)=>{
     const path=new Path2D();f.polygon.forEach(([x,y],j)=>j?path.lineTo(x,y):path.moveTo(x,y));path.closePath();
     const home=tray[i],tx=BX+f.centre[0],ty=BY+f.centre[1],locked=Boolean(state.placed[i]);
-    return {...f,path,home,tx,ty,x:locked?tx:home.x,y:locked?ty:home.y,
+    const piece={...f,path,sprite:null,spriteOrigin:[0,0],home,tx,ty,x:locked?tx:home.x,y:locked?ty:home.y,
       rotation:locked?0:home.rotation,scale:locked?1:home.scale,locked,returning:false,flash:0};
+    bakeSprite(piece,i);
+    return piece;
   });
   const zOrder=pieces.map(p=>p.id);
   const count=()=>pieces.filter(p=>p.locked).length;
   let drag=null,selected=null,ending=false,remaining=0,healed=false,lang=locale;
+  // Soft warm-gold ripples that spread from a fragment the moment it settles home.
+  const ripples=[];
   const raise=p=>{zOrder.splice(zOrder.indexOf(p.id),1);zOrder.push(p.id);};
   const toCanvas=e=>{
     const r=canvas.getBoundingClientRect(),sx=r.width/canvas.offsetWidth,sy=r.height/canvas.offsetHeight;
@@ -67,6 +97,7 @@ export function photoPuzzleTool(state,onWin,onSnap,locale,photoURL){
   function lock(p){
     Object.assign(p,{x:p.tx,y:p.ty,rotation:0,scale:1,locked:true,returning:false,flash:1});
     state.placed[p.id]=true;selected=null;dirty=true;onSnap?.('paper');
+    ripples.push({x:p.tx,y:p.ty,age:0});
     if(count()===pieces.length&&!ending){ending=true;remaining=.64;}
   }
   function place(p,x,y){
@@ -116,12 +147,18 @@ export function photoPuzzleTool(state,onWin,onSnap,locale,photoURL){
   function paintPiece(p){
     ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rotation);ctx.scale(p.scale,p.scale);ctx.translate(-p.centre[0],-p.centre[1]);
     if(!p.locked){
-      ctx.save();ctx.shadowColor='#000B';ctx.shadowBlur=selected===p?13:6;ctx.shadowOffsetY=selected===p?8:4;
-      ctx.fillStyle='#E0CAA4';ctx.fill(p.path);ctx.restore();
+      // A lifted fragment casts a soft, wide shadow; a resting one only a thin contact shadow.
+      const lifted=selected===p||(drag&&drag.p===p);
+      ctx.save();ctx.shadowColor=lifted?'#000000C4':'#00000090';ctx.shadowBlur=lifted?19:7;ctx.shadowOffsetY=lifted?12:4;
+      ctx.fillStyle='#E6D8BC';ctx.fill(p.path);ctx.restore();
     }
-    ctx.save();ctx.clip(p.path);ctx.drawImage(print,0,0);
-    if(!p.locked){ctx.strokeStyle='#E8D4AEAC';ctx.lineWidth=2.5;ctx.stroke(p.path);}
-    ctx.restore();
+    // Seated pieces show the bare print clipped to their own outline (no white torn
+    // lip, so neighbours meet cleanly) plus a faint shadow line where the paper joined.
+    if(p.locked){
+      ctx.save();ctx.clip(p.path);ctx.drawImage(print,0,0);
+      ctx.strokeStyle='#1B130C40';ctx.lineWidth=1.1;ctx.stroke(p.path);ctx.restore();
+    }
+    else ctx.drawImage(p.sprite,p.spriteOrigin[0],p.spriteOrigin[1]);
     if(p.flash>0||selected===p){ctx.strokeStyle=p.flash>0?`rgba(255,222,151,${p.flash})`:'#E9B871';ctx.lineWidth=2.4;ctx.stroke(p.path);}
     ctx.restore();
   }
@@ -137,11 +174,25 @@ export function photoPuzzleTool(state,onWin,onSnap,locale,photoURL){
       const x=BX-43+(1-remaining/.64)*(BW+86);
       const light=ctx.createLinearGradient(x-44,BY,x+44,BY+38);
       light.addColorStop(0,'#FFD89200');light.addColorStop(.5,'#FFE6AE65');light.addColorStop(1,'#FFD89200');
-      ctx.fillStyle=light;ctx.fillRect(BX,BY,BW,BH);return;
+      ctx.fillStyle=light;ctx.fillRect(BX,BY,BW,BH);
+      paintRipples();return;
     }
     ctx.save();ctx.translate(BX,BY);ctx.lineWidth=.8;ctx.setLineDash([3,4]);
     for(const p of pieces)if(!p.locked){ctx.strokeStyle=selected===p?'#EAC183D0':'#C9A37340';ctx.stroke(p.path);}
     ctx.restore();for(const id of zOrder)paintPiece(pieces[id]);
+    paintRipples();
+  }
+  // Gentle golden ripple where each fragment just settled into the frame.
+  function paintRipples(){
+    for(const ripple of ripples){
+      const k=ripple.age/.72;if(k>=1)continue;
+      const ease=1-(1-k)**3,alpha=(1-k)**1.6;
+      const glow=ctx.createRadialGradient(ripple.x,ripple.y,2,ripple.x,ripple.y,26+ease*54);
+      glow.addColorStop(0,`rgba(255,226,164,${alpha*.46})`);glow.addColorStop(1,'#FFD89200');
+      ctx.fillStyle=glow;ctx.fillRect(ripple.x-90,ripple.y-90,180,180);
+      ctx.beginPath();ctx.arc(ripple.x,ripple.y,10+ease*58,0,6.283);
+      ctx.strokeStyle=`rgba(255,224,160,${alpha*.72})`;ctx.lineWidth=1.6;ctx.stroke();
+    }
   }
   function access(){
     canvas.setAttribute('aria-label',phrase('photoHint',lang));
@@ -158,6 +209,7 @@ export function photoPuzzleTool(state,onWin,onSnap,locale,photoURL){
       dirty=true;
     }
     if(ending&&!healed){remaining=Math.max(0,remaining-dt);dirty=true;}
+    if(ripples.length){for(const ripple of ripples)ripple.age+=dt;ripples.splice(0,ripples.filter(r=>r.age>=.72).length);dirty=true;}
     meter.value=count();if(dirty){draw();dirty=false;}
     if(ending&&!healed&&remaining===0){healed=true;onWin();}
   }

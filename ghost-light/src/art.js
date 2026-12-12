@@ -129,6 +129,34 @@ export function flatScenery(index) {
   });
 }
 
+// Blind-tooled, lightly worn desk leather: pebbled grain, a gilt double rule
+// inside the edge and rubbed corners where hands have rested for decades.
+export function leather() {
+  return paint(512,256,(ctx,w,h)=>{
+    const rand=seeded(613);
+    ctx.fillStyle='#4A2A1C';ctx.fillRect(0,0,w,h);
+    for(let i=0;i<5200;i++){
+      const g=rand();
+      ctx.fillStyle=g>.62?'#7A4E3216':g>.3?'#1E0E0816':'#8C5A3A12';
+      ctx.fillRect(rand()*w,rand()*h,1+rand()*2.2,1+rand()*2.2);
+    }
+    for(let i=0;i<240;i++){
+      const x=rand()*w,y=rand()*h,l=5+rand()*16,a=(rand()-.5)*.9;
+      ctx.strokeStyle=rand()>.5?'#1B0D0724':'#9B6A4820';ctx.lineWidth=.9;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);ctx.stroke();
+    }
+    // Rubbed, sun-faded wear band where the forearms rest.
+    const wear=ctx.createLinearGradient(0,0,0,h);
+    wear.addColorStop(0,'#00000000');wear.addColorStop(.72,'#00000000');wear.addColorStop(.9,'#B98A5A22');wear.addColorStop(1,'#2A150C66');
+    ctx.fillStyle=wear;ctx.fillRect(0,0,w,h);
+    const edge=ctx.createRadialGradient(w/2,h/2,w*.30,w/2,h/2,w*.62);
+    edge.addColorStop(0,'#00000000');edge.addColorStop(1,'#14080455');
+    ctx.fillStyle=edge;ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#B08A4A7A';ctx.lineWidth=2;ctx.strokeRect(13,13,w-26,h-26);
+    ctx.strokeStyle='#B08A4A3D';ctx.lineWidth=1;ctx.strokeRect(19,19,w-38,h-38);
+  });
+}
+
 export function radial() {
   return paint(64,64,(ctx,w,h)=>{
     const g=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);

@@ -20,7 +20,7 @@ const PROGRESSION=[
 
 export function stageAudio(){
   let context=null,master,bgmBus,dry,wet,noise,allowed=true,started=false,radio=null;
-  let bar=0,beat=0,nextNote=0,nextPad=0,climaxMode=false;
+  let bar=0,beat=0,nextNote=0,nextPad=0,climaxMode=false,foot=0;
 
   function gain(value){const g=context.createGain();g.gain.value=value;return g;}
 
@@ -63,6 +63,17 @@ export function stageAudio(){
     env.gain.setValueAtTime(level,at);env.gain.exponentialRampToValueAtTime(.0001,at+duration);
     src.connect(band).connect(env);env.connect(dry);env.connect(wet);src.start(at);src.stop(at+duration);
     src.onended=()=>{src.disconnect();band.disconnect();env.disconnect();};
+  }
+
+  // One soft old-floorboard footfall: a muted low wooden thump with a whisper of
+  // board creak. Deliberately quiet so walking never breaks the calm.
+  function footstep(onStage){
+    foot++;
+    const heel=onStage?78:92,pitch=heel*(foot%2?.96:1.04);
+    tone(pitch,'sine',onStage?.030:.026,0,.006,.085,{lowpass:320});
+    tone(pitch*2.02,'sine',.0085,0,.004,.045,{lowpass:520});
+    breath(onStage?.012:.0095,.052,onStage?430:560,onStage?230:300,1.8);
+    if(foot%3===0)breath(.0045,.13,onStage?520:660,onStage?360:440,4.5);
   }
 
   function init(){
@@ -119,20 +130,27 @@ export function stageAudio(){
     if(bgmBus)bgmBus.gain.setTargetAtTime(.22,now,.25);
     if(!radio){
       const hiss=context.createBufferSource(),bp=context.createBiquadFilter(),ng=gain(.0001),sg=gain(.0001);
-      bp.type='bandpass';bp.frequency.value=1150;bp.Q.value=1.6;
+      // The static is a soft room-tone band, never a harsh hiss.
+      bp.type='bandpass';bp.frequency.value=980;bp.Q.value=1.1;
       hiss.buffer=noise;hiss.loop=true;hiss.connect(bp).connect(ng).connect(dry);hiss.start();
       // Warm major-7th vintage radio broadcast chord
       const waves=[notes.d4,notes.fs4,notes.a4].map((hz,i)=>{
         const osc=context.createOscillator();osc.type='sine';osc.frequency.value=hz;
         osc.connect(gain(.22-i*.04)).connect(sg);osc.start();return osc;
       });
-      sg.connect(wet);sg.connect(dry);radio={sources:[hiss,...waves],gains:[ng,sg]};
+      // A gentle announcer-cadence voice that only blooms once the station locks.
+      const voice=context.createOscillator(),vg=gain(.0001),vlp=context.createBiquadFilter();
+      voice.type='triangle';voice.frequency.value=notes.d3;vlp.type='lowpass';vlp.frequency.value=420;
+      voice.connect(vlp).connect(vg).connect(sg);voice.start();
+      sg.connect(wet);sg.connect(dry);radio={sources:[hiss,...waves,voice],gains:[ng,sg,vg]};
       hiss.onended=()=>{hiss.disconnect();bp.disconnect();ng.disconnect();};
-      waves.at(-1).onended=()=>{for(const wave of waves)wave.disconnect();sg.disconnect();};
+      waves.at(-1).onended=()=>{for(const wave of waves)wave.disconnect();voice.disconnect();vlp.disconnect();vg.disconnect();sg.disconnect();};
     }
     const delta=Math.abs(frequency-94.6);
-    radio.gains[0].gain.setTargetAtTime((.016*Math.min(1,delta/1.8)+.001),now,.06);
-    radio.gains[1].gain.setTargetAtTime(.068*Math.max(0,1-delta/.90),now,.09);
+    // Static falls away as the station arrives; the broadcast swells in slowly and warmly.
+    radio.gains[0].gain.setTargetAtTime((.011*Math.min(1,delta/1.8)+.0006),now,.09);
+    radio.gains[1].gain.setTargetAtTime(.068*Math.max(0,1-delta/.90),now,.16);
+    radio.gains[2].gain.setTargetAtTime(delta<.16?.030:0,now,delta<.16?.55:.12);
   }
 
   function event(name){
@@ -140,9 +158,13 @@ export function stageAudio(){
     if(!context||!allowed)return;
     switch(name){
       case 'place':breath(.032,.075,860,460,3);tone(notes.d3,'sine',.036,0,.01,.14,{lowpass:900});break;
-      case 'step':case 'stageStep':breath(.020,.068,name==='step'?620:480,260,2);break;
-      case 'paper':breath(.022,.105,1960,760,1.4);tone(notes.d3,'sine',.011,0,.011,.052);break;
-      case 'hinge':breath(.046,.055,2500,1320,3.2);tone(notes.a3,'sine',.023,0,.007,.16);break;
+      case 'step':case 'stageStep':footstep(name==='stageStep');break;
+      case 'paper':breath(.022,.105,1960,760,1.4);tone(notes.d3,'sine',.011,0,.011,.052);
+        // A soft golden ripple as the torn edge settles into its place.
+        tone(notes.a4,'sine',.018,.03,.012,.42,{lowpass:1800});tone(notes.e5,'sine',.009,.07,.02,.55,{lowpass:2400});break;
+      case 'hinge':breath(.046,.055,2500,1320,3.2);tone(notes.a3,'sine',.023,0,.007,.16);
+        // Delicate brass wind-chime when a mirror wing clicks flat.
+        [notes.a5,notes.e5,notes.fs5].forEach((f,i)=>tone(f,'sine',.014-i*.003,.05+i*.075,.008,1.05,{lowpass:3200}));break;
       case 'kneel':breath(.026,.28,960,360,2.5);break;
       case 'radio':tone(notes.a4,'sine',.032,0,.015,.85);breath(.008,.04,1200,700,2.5);break;
       case 'clock':
